@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AETHER // AI Audio Visualizer</title>
+  <style>
+    :root {
+      --glass-bg: rgba(15, 11, 13, 0.80);
+      --glass-border: rgba(255, 84, 38, 0.22);
+      --glass-highlight: rgba(255, 255, 255, 0.06);
+      --accent: #ff4d1c;
+      --accent-2: #c8102e;
+      --gold: #ffb74d;
+      --danger: #ff2e4c;
+      --text: #f5f2f0;
+      --muted: #a89996;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070607;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    /* Viewport Stage */
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #1a0b0d 0%, #060507 78%);
+      padding: 64px 16px 16px;
+      transition: padding 0.3s ease;
+    }
+
+    .canvas-frame {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      background: #060406;
+      transition: width 0.25s ease, height 0.25s ease;
+    }
+
+    canvas#vizCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #060406;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    .top-bar.hidden-ui {
+      transform: translateY(-130%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 13.5px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .band-meters {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .meter-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .meter-bar-wrap {
+      width: 28px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .meter-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 99px;
+      transition: width 0.05s linear;
+    }
+
+    select, input[type="text"], input[type="password"] {
+      background: rgba(18, 12, 14, 0.88);
+      color: var(--text);
+      border: 1px solid var(--glass-border);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(255, 77, 28, 0.25);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, rgba(255, 77, 28, 0.30), rgba(200, 16, 46, 0.34));
+      border-color: rgba(255, 77, 28, 0.55);
+      color: #ffffff;
+    }
+
+    button.primary:hover {
+      background: linear-gradient(135deg, rgba(255, 77, 28, 0.45), rgba(200, 16, 46, 0.48));
+    }
+
+    button.active {
+      background: rgba(255, 77, 28, 0.22);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(255, 77, 28, 0.28);
+    }
+
+    button.recording {
+      background: rgba(255, 77, 109, 0.28);
+      border-color: var(--danger);
+      color: #fff;
+      animation: pulseRec 1.2s infinite;
+    }
+
+    @keyframes pulseRec {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 109, 0.5); }
+      50% { box-shadow: 0 0 0 6px rgba(255, 77, 109, 0); }
+    }
+
+    /* Bottom Glassmorphic Dock */
+    .dock-wrapper {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(860px, calc(100vw - 24px));
+      z-index: 30;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .dock-wrapper.hidden-ui {
+      transform: translate(-50%, calc(100% + 28px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .dock {
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+
+    .dock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.02);
+      gap: 8px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .tabs::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      flex: 1 1 auto;
+      text-align: center;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+    }
+
+    .tab-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(255, 77, 28, 0.28), rgba(200, 16, 46, 0.30));
+      border-color: rgba(255, 77, 28, 0.58);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(255, 77, 28, 0.25);
+    }
+
+    .dock-body {
+      padding: 12px 14px 14px;
+      max-height: 44vh;
+      overflow-y: auto;
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* Floating Show UI Button */
+    .show-ui-fab {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 40;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      padding: 9px 15px;
+      font-size: 12px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(12px);
+      transition: all 0.25s ease;
+    }
+
+    .show-ui-fab.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .show-ui-fab.preview-exit {
+      top: 16px;
+      right: 16px;
+      bottom: auto;
+      z-index: 100;
+      background: linear-gradient(135deg, rgba(255, 77, 28, 0.92), rgba(200, 16, 46, 0.94));
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #ffffff;
+      padding: 10px 18px;
+      font-size: 13px;
+      box-shadow: 0 8px 28px rgba(255, 77, 28, 0.45);
+    }
+
+    /* Audio Controls */
+    .transport-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .scrub-wrap {
+      flex: 1;
+      min-width: 180px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .time-label {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      min-width: 38px;
+      text-align: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      touch-action: none;
+      margin: 6px 0;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 12px var(--accent);
+      cursor: pointer;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .pill-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .file-btn {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .file-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .file-btn input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    /* Swatches & Color Picker */
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      padding: 0;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .swatch.selected {
+      border-color: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 26px;
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    /* AI Vibe Presets */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 8px;
+    }
+
+    .preset-btn {
+      justify-content: flex-start;
+      padding: 8px 10px;
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .preset-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .ai-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ai-row input[type="text"] {
+      flex: 2;
+      min-width: 180px;
+    }
+
+    .ai-row input[type="password"] {
+      flex: 1;
+      min-width: 140px;
+    }
+
+    .status-msg {
+      font-size: 11.5px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .status-msg.ok { color: #34d399; }
+    .status-msg.err { color: #fb7185; }
+
+    @media (max-width: 720px) {
+      .band-meters { display: none; }
+      .brand span { display: none; }
+      .top-bar { padding: 7px 10px; }
+      .dock-body { padding: 10px 11px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="top-bar" id="topBar">
+    <div class="brand">
+      <div class="brand-dot" id="brandDot"></div>
+      <span>AETHER // AI AUDIO VIZ</span>
+    </div>
+
+    <div class="band-meters" aria-label="Frequency Bands">
+      <div class="meter-item">
+        <span>BASS</span>
+        <div class="meter-bar-wrap"><div class="meter-bar-fill" id="meterBass"></div></div>
+      </div>
+      <div class="meter-item">
+        <span>MID</span>
+        <div class="meter-bar-wrap"><div class="meter-bar-fill" id="meterMid"></div></div>
+      </div>
+      <div class="meter-item">
+        <span>HIGH</span>
+        <div class="meter-bar-wrap"><div class="meter-bar-fill" id="meterHigh"></div></div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <select id="aspectSelect" title="Export Video Aspect Ratio (Preview stays full-screen)">
+        <option value="auto">Export: Auto Screen</option>
+        <option value="16:9">16:9 YouTube / X (1280x720)</option>
+        <option value="9:16">9:16 Reels / TikTok / Shorts (720x1280)</option>
+        <option value="1:1">1:1 Instagram Square (1080x1080)</option>
+        <option value="4:5">4:5 Instagram Portrait (864x1080)</option>
+      </select>
+      <button id="previewExportBtn" title="Preview exact exported frame & aspect ratio">Preview</button>
+      <button id="exportBtn" class="primary" title="Record and Export Video with Audio">
+        <span id="exportLabel">Export MP4</span>
+      </button>
+      <button id="hideUiBtn" title="Hide Controls">Hide UI</button>
+    </div>
+  </header>
+
+  <!-- Main Canvas Stage -->
+  <main class="stage" id="stage">
+    <div class="canvas-frame" id="canvasFrame">
+      <canvas id="vizCanvas"></canvas>
+    </div>
+  </main>
+
+  <!-- Floating Unhide Button -->
+  <button class="show-ui-fab" id="showUiBtn">Show Controls</button>
+
+  <!-- Bottom Glassmorphic Dock -->
+  <section class="dock-wrapper" id="dockWrapper">
+    <div class="dock">
+      <div class="dock-header">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="audioTab">Audio &amp; Visuals</button>
+          <button class="tab-btn" data-tab="cardTab">Track Card</button>
+          <button class="tab-btn" data-tab="vibeTab">AI Vibe</button>
+          <label class="file-btn tab-btn">
+            <span>Upload Audio</span>
+            <input type="file" id="audioFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" />
+          </label>
+          <button id="synthBtn" class="tab-btn">Demo Synth</button>
+        </div>
+      </div>
+
+      <div class="dock-body">
+        <!-- Tab 1: Audio & Visuals -->
+        <div class="tab-panel active" id="audioTab">
+          <div class="transport-row">
+            <button id="playPauseBtn" class="primary">Play</button>
+            <div class="scrub-wrap">
+              <span class="time-label" id="currTime">0:00</span>
+              <input type="range" id="scrubBar" min="0" max="100" step="0.1" value="0" />
+              <span class="time-label" id="totalTime">0:00</span>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="field" style="grid-column: 1 / -1;">
+              <label>Sensitivity (<span id="sensitivityVal">1.25</span>x)</label>
+              <input type="range" id="sensitivityRange" min="0.5" max="2.5" step="0.05" value="1.25" />
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label>Visual Mode</label>
+              <div class="pill-group" id="modeGroup">
+                <button class="mode-btn active" data-mode="bars">Bars &amp; Particles</button>
+                <button class="mode-btn" data-mode="orb">Radial Orb</button>
+                <button class="mode-btn" data-mode="tunnel">3D Tunnel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Track Card -->
+        <div class="tab-panel" id="cardTab">
+          <div class="controls-grid">
+            <div class="field">
+              <label>Track Title</label>
+              <input type="text" id="cardTitleInput" value="Midnight Horizon" placeholder="Track Title" />
+            </div>
+            <div class="field">
+              <label>Artist Name</label>
+              <input type="text" id="cardArtistInput" value="Aether Synth" placeholder="Artist Name" />
+            </div>
+            <div class="field">
+              <label>Card Position</label>
+              <select id="cardPosSelect">
+                <option value="bottom-left">Bottom Left</option>
+                <option value="bottom-center">Bottom Center</option>
+                <option value="top-left">Top Left</option>
+                <option value="center-badge">Center Badge</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Font Style</label>
+              <select id="cardFontSelect">
+                <option value="sans">Modern Sans</option>
+                <option value="display">Bold Display</option>
+                <option value="mono">Cyber Monospace</option>
+                <option value="serif">Classic Serif</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="transport-row" style="justify-content: space-between;">
+            <div class="pill-group" style="align-items: center;">
+              <button id="cardToggleBtn" class="active">Card: Visible</button>
+              <button id="autoStyleCardBtn" class="primary" title="Match card accent & font to track using Gemini">AI Auto-Style</button>
+              <label class="file-btn">
+                <span>Upload Cover Art</span>
+                <input type="file" id="artFileInput" accept="image/*" />
+              </label>
+              <button id="clearArtBtn" title="Use Generative Cover">Reset Cover</button>
+            </div>
+
+            <div class="color-row">
+              <span style="font-size:11px; color:var(--muted); text-transform:uppercase;">Card Accent</span>
+              <input type="color" id="cardAccentPicker" value="#ff4d1c" title="Custom Accent Color" />
+              <button class="swatch selected" data-color="#ff4d1c" style="background:#ff4d1c;" title="Molten Ember"></button>
+              <button class="swatch" data-color="#c8102e" style="background:#c8102e;" title="Crimson Crystal"></button>
+              <button class="swatch" data-color="#00f5ff" style="background:#00f5ff;" title="Electric Cyan"></button>
+              <button class="swatch" data-color="#ffd166" style="background:#ffd166;" title="Solar Gold"></button>
+              <button class="swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Cobalt Blue"></button>
+              <button class="swatch" data-color="#ff2a85" style="background:#ff2a85;" title="Neon Magenta"></button>
+              <button class="swatch" data-color="#10b981" style="background:#10b981;" title="Emerald"></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: AI Vibe -->
+        <div class="tab-panel" id="vibeTab">
+          <div class="preset-grid" id="presetGrid">
+            <button class="preset-btn" data-preset="p389">
+              <span class="preset-dot" style="background:#ff4d1c; box-shadow:0 0 8px #c8102e;"></span>
+              Obsidian Ember
+            </button>
+            <button class="preset-btn" data-preset="psychedelic">
+              <span class="preset-dot" style="background:conic-gradient(#ff0080,#ff8c00,#40e0d0,#8a2be2,#ff0080); box-shadow:0 0 8px #ff00e5;"></span>
+              Psychedelic
+            </button>
+            <button class="preset-btn" data-preset="cyberpunk">
+              <span class="preset-dot" style="background:#00f5ff; box-shadow:0 0 8px #ff00e5;"></span>
+              Cyberpunk Neon
+            </button>
+            <button class="preset-btn" data-preset="solar">
+              <span class="preset-dot" style="background:#ff7b00; box-shadow:0 0 8px #ffd166;"></span>
+              Solar Flare
+            </button>
+            <button class="preset-btn" data-preset="biolume">
+              <span class="preset-dot" style="background:#00e5ff; box-shadow:0 0 8px #00ff9d;"></span>
+              Deep Biolume
+            </button>
+            <button class="preset-btn" data-preset="matrix">
+              <span class="preset-dot" style="background:#00ff66; box-shadow:0 0 8px #00b347;"></span>
+              Emerald Matrix
+            </button>
+            <button class="preset-btn" data-preset="nebula">
+              <span class="preset-dot" style="background:#c084fc; box-shadow:0 0 8px #f472b6;"></span>
+              Velvet Nebula
+            </button>
+            <button class="preset-btn" data-preset="arctic">
+              <span class="preset-dot" style="background:#e2e8f0; box-shadow:0 0 8px #7dd3fc;"></span>
+              Arctic Minimal
+            </button>
+            <button class="preset-btn" data-preset="synthwave">
+              <span class="preset-dot" style="background:#ff2a85; box-shadow:0 0 8px #ff9e00;"></span>
+              Synthwave Sunset
+            </button>
+            <button class="preset-btn" data-preset="golden">
+              <span class="preset-dot" style="background:#ffd166; box-shadow:0 0 8px #e76f51;"></span>
+              Golden Hour
+            </button>
+            <button class="preset-btn" data-preset="crimson">
+              <span class="preset-dot" style="background:#ff1e56; box-shadow:0 0 8px #ffac41;"></span>
+              Crimson Bass
+            </button>
+            <button class="preset-btn" data-preset="tokyo">
+              <span class="preset-dot" style="background:#38bdf8; box-shadow:0 0 8px #a855f7;"></span>
+              Tokyo Rain
+            </button>
+            <button class="preset-btn" data-preset="acid">
+              <span class="preset-dot" style="background:#ccff00; box-shadow:0 0 8px #00ff87;"></span>
+              Toxic Acid
+            </button>
+            <button class="preset-btn" data-preset="cobalt">
+              <span class="preset-dot" style="background:#3b82f6; box-shadow:0 0 8px #00f5ff;"></span>
+              Cobalt Frost
+            </button>
+          </div>
+
+          <div class="ai-row">
+            <input type="text" id="vibePromptInput" placeholder="Describe a vibe or genre (e.g. rainy Tokyo midnight, dubstep drop)..." />
+            <input type="password" id="geminiKeyInput" placeholder="Gemini API Key (device only)" />
+            <button id="clearKeyBtn" title="Remove API key from this device">Clear Key</button>
+            <button id="choreoToggleBtn" title="Toggle multi-phase track choreography">Choreo: Off</button>
+            <button id="generateVibeBtn" class="primary">Generate Vibe</button>
+          </div>
+          <div class="status-msg" id="vibeStatus">Select a preset or enter a Gemini API key to morph the visualizer with AI.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <audio id="audioElement" crossorigin="anonymous" playsinline></audio>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. SAFE STORAGE HELPER
+      // =========================================================
+      function safeGetStorage(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
+      }
+      function safeSetStorage(key, val) {
+        try { localStorage.setItem(key, val); } catch (_) {}
+      }
+
+      // =========================================================
+      // 2. STATE & THEME DEFINITIONS
+      // =========================================================
+      const PRESETS = {
+        p389: {
+          name: "Obsidian Ember",
+          primary: "#ff4d1c",
+          secondary: "#c8102e",
+          accent: "#ffb74d",
+          bg: "#090608",
+          speed: 1.15,
+          particleDensity: 1.3,
+          mode: "bars",
+        fx: "embers",
+          glow: 1.25,
+          fx: "embers"
+        },
+        psychedelic: {
+          name: "Psychedelic",
+          primary: "#ff00e5",
+          secondary: "#00f5ff",
+          accent: "#ccff00",
+          bg: "#090212",
+          speed: 1.4,
+          particleDensity: 1.6,
+          mode: "orb",
+          glow: 1.4,
+          fx: "psychedelic"
+        },
+        cyberpunk: {
+          name: "Cyberpunk Neon",
+          primary: "#00f5ff",
+          secondary: "#ff00e5",
+          accent: "#ffd166",
+          bg: "#050414",
+          speed: 1.2,
+          particleDensity: 1.2,
+          mode: "bars",
+          glow: 1.15,
+          fx: "cybergrid"
+        },
+        solar: {
+          name: "Solar Flare",
+          primary: "#ff6b00",
+          secondary: "#ffbe0b",
+          accent: "#ff0054",
+          bg: "#120402",
+          speed: 1.45,
+          particleDensity: 1.4,
+          mode: "orb",
+          glow: 1.25,
+          fx: "solar"
+        },
+        biolume: {
+          name: "Deep Biolume",
+          primary: "#00f5d4",
+          secondary: "#00bbf9",
+          accent: "#3b82f6",
+          bg: "#020b14",
+          speed: 0.9,
+          particleDensity: 1.1,
+          mode: "orb",
+          glow: 1.1,
+          fx: "biolume"
+        },
+        matrix: {
+          name: "Emerald Matrix",
+          primary: "#00ff66",
+          secondary: "#00b347",
+          accent: "#a7f3d0",
+          bg: "#020b05",
+          speed: 1.35,
+          particleDensity: 1.3,
+          mode: "tunnel",
+          glow: 1.05,
+          fx: "matrix"
+        },
+        nebula: {
+          name: "Velvet Nebula",
+          primary: "#c084fc",
+          secondary: "#f472b6",
+          accent: "#60a5fa",
+          bg: "#0b0414",
+          speed: 0.95,
+          particleDensity: 1.25,
+          mode: "tunnel",
+          glow: 1.2,
+          fx: "nebula"
+        },
+        arctic: {
+          name: "Arctic Minimal",
+          primary: "#e2e8f0",
+          secondary: "#38bdf8",
+          accent: "#94a3b8",
+          bg: "#060b12",
+          speed: 0.75,
+          particleDensity: 0.65,
+          mode: "bars",
+          glow: 0.85,
+          fx: "frost"
+        },
+        synthwave: {
+          name: "Synthwave Sunset",
+          primary: "#ff2a85",
+          secondary: "#ff9e00",
+          accent: "#7b2cbf",
+          bg: "#100216",
+          speed: 1.25,
+          particleDensity: 1.3,
+          mode: "tunnel",
+          glow: 1.2,
+          fx: "sunset"
+        },
+        golden: {
+          name: "Golden Hour",
+          primary: "#ffd166",
+          secondary: "#f4a261",
+          accent: "#e76f51",
+          bg: "#140b03",
+          speed: 0.85,
+          particleDensity: 1.0,
+          mode: "orb",
+          glow: 1.1,
+          fx: "bokeh"
+        },
+        crimson: {
+          name: "Crimson Bass",
+          primary: "#ff1e56",
+          secondary: "#ffac41",
+          accent: "#ffffff",
+          bg: "#120206",
+          speed: 1.55,
+          particleDensity: 1.6,
+          mode: "bars",
+          glow: 1.3,
+          fx: "shockwave"
+        },
+        tokyo: {
+          name: "Tokyo Rain",
+          primary: "#38bdf8",
+          secondary: "#a855f7",
+          accent: "#f43f5e",
+          bg: "#050814",
+          speed: 0.95,
+          particleDensity: 1.45,
+          mode: "bars",
+          glow: 1.1,
+          fx: "rain"
+        },
+        acid: {
+          name: "Toxic Acid",
+          primary: "#ccff00",
+          secondary: "#00ff87",
+          accent: "#60efff",
+          bg: "#050c02",
+          speed: 1.6,
+          particleDensity: 1.5,
+          mode: "tunnel",
+          glow: 1.25,
+          fx: "acid"
+        },
+        cobalt: {
+          name: "Cobalt Frost",
+          primary: "#3b82f6",
+          secondary: "#00f5ff",
+          accent: "#ffd166",
+          bg: "#030816",
+          speed: 1.05,
+          particleDensity: 1.15,
+          mode: "orb",
+          glow: 1.15,
+          fx: "prism"
+        }
+      };
+
+      function hexToRgb(hex) {
+        const clean = (hex || "#00f5ff").replace("#", "").trim();
+        const full = clean.length === 3
+          ? clean.split("").map(c => c + c).join("")
+          : clean.padEnd(6, "0").slice(0, 6);
+        const num = parseInt(full, 16);
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function rgbStr(c, a = 1) {
+        return `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${a})`;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpRgb(c1, c2, t) {
+        return {
+          r: lerp(c1.r, c2.r, t),
+          g: lerp(c1.g, c2.g, t),
+          b: lerp(c1.b, c2.b, t)
+        };
+      }
+
+      const state = {
+        mode: "bars",
+        aspect: "auto",
+        sensitivity: 1.25,
+        sourceMode: "none",
+        isPlaying: false,
+        isPreviewing: false,
+        bands: { bass: 0, mid: 0, high: 0 },
+        smoothBands: { bass: 0, mid: 0, high: 0 },
+        time: 0,
+        tunnelOffset: 0,
+        currentTheme: {
+          primary: hexToRgb(PRESETS.p389.primary),
+          secondary: hexToRgb(PRESETS.p389.secondary),
+          accent: hexToRgb(PRESETS.p389.accent),
+          bg: hexToRgb(PRESETS.p389.bg),
+          speed: PRESETS.p389.speed,
+          particleDensity: PRESETS.p389.particleDensity,
+          glow: PRESETS.p389.glow
+        },
+        targetTheme: {
+          primary: hexToRgb(PRESETS.p389.primary),
+          secondary: hexToRgb(PRESETS.p389.secondary),
+          accent: hexToRgb(PRESETS.p389.accent),
+          bg: hexToRgb(PRESETS.p389.bg),
+          speed: PRESETS.p389.speed,
+          particleDensity: PRESETS.p389.particleDensity,
+          glow: PRESETS.p389.glow
+        },
+        card: {
+          visible: true,
+          title: "Midnight Horizon",
+          artist: "Aether Synth",
+          position: "bottom-left",
+          fontStyle: "sans",
+          accentHex: "#ff4d1c",
+          artImage: null
+        },
+        choreography: {
+          enabled: false,
+          phases: [],
+          activeIdx: -1,
+          elapsed: 0
+        }
+      };
+
+      // =========================================================
+      // 3. DOM REFERENCES
+      // =========================================================
+      const canvas = document.getElementById("vizCanvas");
+      let ctx = canvas.getContext("2d", { alpha: false });
+      const mainCtx = ctx;
+      const canvasFrame = document.getElementById("canvasFrame");
+      const stage = document.getElementById("stage");
+      const topBar = document.getElementById("topBar");
+      const dockWrapper = document.getElementById("dockWrapper");
+      const hideUiBtn = document.getElementById("hideUiBtn");
+      const showUiBtn = document.getElementById("showUiBtn");
+
+      const aspectSelect = document.getElementById("aspectSelect");
+      const previewExportBtn = document.getElementById("previewExportBtn");
+      const exportBtn = document.getElementById("exportBtn");
+      const exportLabel = document.getElementById("exportLabel");
+
+      const playPauseBtn = document.getElementById("playPauseBtn");
+      const scrubBar = document.getElementById("scrubBar");
+      const currTimeEl = document.getElementById("currTime");
+      const totalTimeEl = document.getElementById("totalTime");
+      const audioFileInput = document.getElementById("audioFileInput");
+      const synthBtn = document.getElementById("synthBtn");
+      const audioEl = document.getElementById("audioElement");
+      const audioSourceStatus = { textContent: "" };
+      const sensitivityRange = document.getElementById("sensitivityRange");
+
+      const meterBass = document.getElementById("meterBass");
+      const meterMid = document.getElementById("meterMid");
+      const meterHigh = document.getElementById("meterHigh");
+
+      const cardTitleInput = document.getElementById("cardTitleInput");
+      const cardArtistInput = document.getElementById("cardArtistInput");
+      const cardPosSelect = document.getElementById("cardPosSelect");
+      const cardFontSelect = document.getElementById("cardFontSelect");
+      const cardToggleBtn = document.getElementById("cardToggleBtn");
+      const artFileInput = document.getElementById("artFileInput");
+      const clearArtBtn = document.getElementById("clearArtBtn");
+      const cardAccentPicker = document.getElementById("cardAccentPicker");
+
+      const autoStyleCardBtn = document.getElementById("autoStyleCardBtn");
+      const vibePromptInput = document.getElementById("vibePromptInput");
+      const geminiKeyInput = document.getElementById("geminiKeyInput");
+      const clearKeyBtn = document.getElementById("clearKeyBtn");
+      const choreoToggleBtn = document.getElementById("choreoToggleBtn");
+      const generateVibeBtn = document.getElementById("generateVibeBtn");
+      const vibeStatus = document.getElementById("vibeStatus");
+
+      const savedKey = safeGetStorage("aether_gemini_api_key");
+      if (savedKey) geminiKeyInput.value = savedKey;
+      geminiKeyInput.addEventListener("input", () => {
+        safeSetStorage("aether_gemini_api_key", geminiKeyInput.value.trim());
+      });
+
+      // =========================================================
+      // 4. WEB AUDIO API ENGINE (iOS Safari Safe)
+      // =========================================================
+      let audioCtx = null;
+      let analyser = null;
+      let masterGain = null;
+      let mediaStreamDest = null;
+      let fileSourceNode = null;
+      let freqData = null;
+      let objectUrl = null;
+      let isScrubbing = false;
+
+      let synthTimer = null;
+      let synthStep = 0;
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.8;
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 0.9;
+
+          mediaStreamDest = audioCtx.createMediaStreamDestination();
+
+          masterGain.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          analyser.connect(mediaStreamDest);
+
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+
+      function stopSynth() {
+        if (synthTimer) {
+          clearInterval(synthTimer);
+          synthTimer = null;
+        }
+        synthBtn.classList.remove("active");
+      }
+
+      function stopFileAudio() {
+        if (!audioEl.paused) {
+          audioEl.pause();
+        }
+      }
+
+      function triggerSynthStep() {
+        if (!audioCtx || audioCtx.state !== "running") return;
+        const now = audioCtx.currentTime;
+        const step = synthStep % 16;
+
+        if (step % 4 === 0) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(145, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+          gain.gain.setValueAtTime(0.85, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        if (step === 4 || step === 12) {
+          const bufferSize = Math.floor(audioCtx.sampleRate * 0.14);
+          const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuf;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.value = 1800;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.35, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+          noise.start(now);
+        }
+
+        if (step % 2 === 1) {
+          const bufferSize = Math.floor(audioCtx.sampleRate * 0.045);
+          const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuf;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = "highpass";
+          filter.frequency.value = 6500;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+          noise.start(now);
+        }
+
+        const bassNotes = [55, 55, 65.41, 55, 73.42, 55, 82.41, 65.41];
+        if (step % 2 === 0) {
+          const osc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          const gain = audioCtx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(bassNotes[(step / 2) % bassNotes.length], now);
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(480, now);
+          filter.frequency.exponentialRampToValueAtTime(140, now + 0.18);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        }
+
+        const arpNotes = [220, 261.63, 329.63, 392, 440, 392, 329.63, 261.63];
+        if (step % 2 === 1 || step % 4 === 0) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(arpNotes[step % arpNotes.length], now);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+
+        synthStep++;
+      }
+
+      function startSynth() {
+        ensureAudioContext();
+        stopFileAudio();
+        stopSynth();
+
+        state.sourceMode = "synth";
+        state.isPlaying = true;
+        synthBtn.classList.add("active");
+        playPauseBtn.textContent = "Pause";
+        audioSourceStatus.textContent = "Source: Demo Synth (124 BPM)";
+        totalTimeEl.textContent = "LIVE";
+        currTimeEl.textContent = "SYNTH";
+
+        if (!cardTitleInput.dataset.userEdited) {
+          state.card.title = "Neon Pulse (Demo Synth)";
+          state.card.artist = "Aether Engine";
+          cardTitleInput.value = state.card.title;
+          cardArtistInput.value = state.card.artist;
+        }
+
+        triggerSynthStep();
+        synthTimer = setInterval(triggerSynthStep, (60 / 124 / 4) * 1000);
+      }
+
+
+      function parseFilename(filename) {
+        const noExt = filename.replace(/\.[^/.]+$/, "").replace(/_/g, " ").trim();
+        const parts = noExt.split(/\s+[-–—]\s+/);
+        if (parts.length >= 2) {
+          return {
+            artist: parts[0].trim(),
+            title: parts.slice(1).join(" - ").trim()
+          };
+        }
+        return {
+          artist: "Unknown Artist",
+          title: noExt || "Untitled Track"
+        };
+      }
+
+      audioFileInput.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        ensureAudioContext();
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+
+        stopSynth();
+
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = URL.createObjectURL(file);
+        audioEl.src = objectUrl;
+
+        if (!fileSourceNode) {
+          fileSourceNode = audioCtx.createMediaElementSource(audioEl);
+          fileSourceNode.connect(masterGain);
+        }
+
+        const parsed = parseFilename(file.name);
+        state.card.title = parsed.title;
+        state.card.artist = parsed.artist;
+        cardTitleInput.value = parsed.title;
+        cardArtistInput.value = parsed.artist;
+
+        state.sourceMode = "file";
+        try {
+          await audioEl.play();
+          state.isPlaying = true;
+          playPauseBtn.textContent = "Pause";
+          audioSourceStatus.textContent = `Playing: ${parsed.title}`;
+        } catch (err) {
+          state.isPlaying = false;
+          playPauseBtn.textContent = "Play";
+          audioSourceStatus.textContent = `Loaded: ${parsed.title} (Tap Play)`;
+        }
+      });
+
+      playPauseBtn.addEventListener("click", async () => {
+        ensureAudioContext();
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+
+        if (state.sourceMode === "none") {
+          startSynth();
+          return;
+        }
+
+        if (state.sourceMode === "synth") {
+          if (state.isPlaying) {
+            stopSynth();
+            state.isPlaying = false;
+            playPauseBtn.textContent = "Play";
+            audioSourceStatus.textContent = "Demo Synth Paused";
+          } else {
+            startSynth();
+          }
+          return;
+        }
+
+
+        if (state.sourceMode === "file") {
+          if (audioEl.paused) {
+            await audioEl.play();
+            state.isPlaying = true;
+            playPauseBtn.textContent = "Pause";
+          } else {
+            audioEl.pause();
+            state.isPlaying = false;
+            playPauseBtn.textContent = "Play";
+          }
+        }
+      });
+
+      synthBtn.addEventListener("click", () => {
+        ensureAudioContext();
+        if (state.sourceMode === "synth" && state.isPlaying) {
+          stopSynth();
+          state.isPlaying = false;
+          playPauseBtn.textContent = "Play";
+          audioSourceStatus.textContent = "Demo Synth Paused";
+        } else {
+          startSynth();
+        }
+      });
+
+
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec < 0) return "0:00";
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${s < 10 ? "0" : ""}${s}`;
+      }
+
+      audioEl.addEventListener("loadedmetadata", () => {
+        totalTimeEl.textContent = formatTime(audioEl.duration);
+        scrubBar.max = audioEl.duration || 100;
+      });
+
+      audioEl.addEventListener("timeupdate", () => {
+        if (!isScrubbing && state.sourceMode === "file") {
+          scrubBar.value = audioEl.currentTime;
+          currTimeEl.textContent = formatTime(audioEl.currentTime);
+        }
+      });
+
+      audioEl.addEventListener("ended", () => {
+        state.isPlaying = false;
+        playPauseBtn.textContent = "Play";
+      });
+
+      scrubBar.addEventListener("input", () => {
+        isScrubbing = true;
+        if (state.sourceMode === "file") {
+          currTimeEl.textContent = formatTime(parseFloat(scrubBar.value));
+        }
+      });
+
+      scrubBar.addEventListener("change", () => {
+        if (state.sourceMode === "file" && isFinite(audioEl.duration)) {
+          audioEl.currentTime = parseFloat(scrubBar.value);
+        }
+        isScrubbing = false;
+      });
+
+      const sensitivityVal = document.getElementById("sensitivityVal");
+      sensitivityRange.addEventListener("input", () => {
+        state.sensitivity = parseFloat(sensitivityRange.value);
+        if (sensitivityVal) sensitivityVal.textContent = state.sensitivity.toFixed(2);
+      });
+
+      // =========================================================
+      // 5. ASPECT RATIO & CANVAS SIZING
+      // =========================================================
+      const ASPECT_DIMS = {
+        "16:9": { w: 1280, h: 720 },
+        "9:16": { w: 720, h: 1280 },
+        "1:1":  { w: 1080, h: 1080 },
+        "4:5":  { w: 864, h: 1080 }
+      };
+
+      const exportCanvas = document.createElement("canvas");
+      const exportCtx = exportCanvas.getContext("2d", { alpha: false });
+
+      function resizeCanvas() {
+        const stageRect = stage.getBoundingClientRect();
+        const padW = Math.max(240, stageRect.width - 24);
+        const padH = Math.max(200, stageRect.height - 24);
+
+        if (state.isPreviewing && state.aspect !== "auto" && ASPECT_DIMS[state.aspect]) {
+          const dims = ASPECT_DIMS[state.aspect];
+          canvas.width = dims.w;
+          canvas.height = dims.h;
+          const scale = Math.min(padW / dims.w, padH / dims.h);
+          canvasFrame.style.width = `${Math.floor(dims.w * scale)}px`;
+          canvasFrame.style.height = `${Math.floor(dims.h * scale)}px`;
+        } else {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.floor(padW);
+          const h = Math.floor(padH);
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+          canvasFrame.style.width = `${w}px`;
+          canvasFrame.style.height = `${h}px`;
+        }
+      }
+
+      aspectSelect.addEventListener("change", () => {
+        state.aspect = aspectSelect.value;
+        if (state.isPreviewing) resizeCanvas();
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // =========================================================
+      // 6. UI TABS, HIDE/SHOW, TRACK CARD & PRESETS
+      // =========================================================
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(btn.dataset.tab).classList.add("active");
+        });
+      });
+
+      document.querySelectorAll(".mode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.mode = btn.dataset.mode;
+        });
+      });
+
+      function setUiHidden(hidden) {
+        topBar.classList.toggle("hidden-ui", hidden);
+        dockWrapper.classList.toggle("hidden-ui", hidden);
+        showUiBtn.classList.toggle("visible", hidden);
+        stage.style.paddingTop = hidden ? "16px" : "64px";
+        setTimeout(resizeCanvas, 260);
+      }
+
+      function setPreviewMode(active) {
+        state.isPreviewing = active;
+        previewExportBtn.classList.toggle("active", active);
+        showUiBtn.classList.toggle("preview-exit", active);
+        setUiHidden(active);
+        showUiBtn.textContent = active ? "Exit Preview" : "Show Controls";
+        resizeCanvas();
+      }
+
+      previewExportBtn.addEventListener("click", () => setPreviewMode(!state.isPreviewing));
+      hideUiBtn.addEventListener("click", () => {
+        state.isPreviewing = false;
+        showUiBtn.classList.remove("preview-exit");
+        showUiBtn.textContent = "Show Controls";
+        setUiHidden(true);
+      });
+      showUiBtn.addEventListener("click", () => {
+        if (state.isPreviewing) setPreviewMode(false);
+        else setUiHidden(false);
+      });
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && state.isPreviewing) setPreviewMode(false);
+      });
+
+      cardTitleInput.addEventListener("input", () => {
+        cardTitleInput.dataset.userEdited = "1";
+        state.card.title = cardTitleInput.value;
+      });
+      cardArtistInput.addEventListener("input", () => {
+        cardTitleInput.dataset.userEdited = "1";
+        state.card.artist = cardArtistInput.value;
+      });
+      cardPosSelect.addEventListener("change", () => {
+        state.card.position = cardPosSelect.value;
+      });
+      cardFontSelect.addEventListener("change", () => {
+        state.card.fontStyle = cardFontSelect.value;
+      });
+      cardToggleBtn.addEventListener("click", () => {
+        state.card.visible = !state.card.visible;
+        cardToggleBtn.classList.toggle("active", state.card.visible);
+        cardToggleBtn.textContent = state.card.visible ? "Card: Visible" : "Card: Hidden";
+      });
+
+      artFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => { state.card.artImage = img; };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      clearArtBtn.addEventListener("click", () => {
+        state.card.artImage = null;
+        artFileInput.value = "";
+      });
+
+      function setCardAccent(hex) {
+        state.card.accentHex = hex;
+        cardAccentPicker.value = hex;
+        document.querySelectorAll(".swatch").forEach(s => {
+          s.classList.toggle("selected", s.dataset.color.toLowerCase() === hex.toLowerCase());
+        });
+      }
+
+      cardAccentPicker.addEventListener("input", () => setCardAccent(cardAccentPicker.value));
+      document.querySelectorAll(".swatch").forEach(sw => {
+        sw.addEventListener("click", () => setCardAccent(sw.dataset.color));
+      });
+
+      function applyThemeConfig(cfg) {
+        if (cfg.primary) state.targetTheme.primary = hexToRgb(cfg.primary);
+        if (cfg.secondary) state.targetTheme.secondary = hexToRgb(cfg.secondary);
+        if (cfg.accent) state.targetTheme.accent = hexToRgb(cfg.accent);
+        if (cfg.bg) state.targetTheme.bg = hexToRgb(cfg.bg);
+        if (typeof cfg.speed === "number") state.targetTheme.speed = Math.max(0.3, Math.min(2.8, cfg.speed));
+        if (typeof cfg.particleDensity === "number") state.targetTheme.particleDensity = Math.max(0.2, Math.min(2.5, cfg.particleDensity));
+        if (typeof cfg.glow === "number") state.targetTheme.glow = Math.max(0.4, Math.min(2.0, cfg.glow));
+
+        if (cfg.mode && ["bars", "orb", "tunnel"].includes(cfg.mode)) {
+          state.mode = cfg.mode;
+          document.querySelectorAll(".mode-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.mode === cfg.mode);
+          });
+        }
+        if (cfg.fx) {
+          state.fx = cfg.fx;
+        }
+        if (cfg.primary) {
+          document.documentElement.style.setProperty("--accent", cfg.primary);
+        }
+      }
+
+      document.querySelectorAll(".preset-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const preset = PRESETS[btn.dataset.preset];
+          if (!preset) return;
+          applyThemeConfig(preset);
+          vibeStatus.className = "status-msg ok";
+          vibeStatus.textContent = `Applied preset: ${preset.name}`;
+        });
+      });
+
+      // =========================================================
+      // 7. GEMINI 2.5 FLASH AI VIBE, CARD STYLING & CHOREOGRAPHY
+      // =========================================================
+      function applyCardStyle(style) {
+        if (!style) return;
+        if (style.accentHex) setCardAccent(style.accentHex);
+        if (style.fontStyle && ["sans", "display", "mono", "serif"].includes(style.fontStyle)) {
+          state.card.fontStyle = style.fontStyle;
+          cardFontSelect.value = style.fontStyle;
+        }
+      }
+
+      function updateChoreoBtn() {
+        choreoToggleBtn.classList.toggle("active", state.choreography.enabled);
+        choreoToggleBtn.textContent = state.choreography.enabled ? "Choreo: On" : "Choreo: Off";
+      }
+
+      clearKeyBtn.addEventListener("click", () => {
+        try { localStorage.removeItem("aether_gemini_api_key"); } catch (_) {}
+        geminiKeyInput.value = "";
+        vibeStatus.className = "status-msg ok";
+        vibeStatus.textContent = "API key cleared from this device.";
+      });
+
+      choreoToggleBtn.addEventListener("click", () => {
+        if (!state.choreography.phases.length) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = "Generate an AI Vibe first to create multi-phase choreography.";
+          return;
+        }
+        state.choreography.enabled = !state.choreography.enabled;
+        updateChoreoBtn();
+        vibeStatus.className = "status-msg ok";
+        vibeStatus.textContent = state.choreography.enabled
+          ? `Choreography active (${state.choreography.phases.length} phases)`
+          : "Choreography paused.";
+      });
+
+      async function callGeminiJson(apiKey, promptText) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.7 }
+          })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        return JSON.parse(rawText);
+      }
+
+      autoStyleCardBtn.addEventListener("click", async () => {
+        const apiKey = geminiKeyInput.value.trim();
+        if (!apiKey) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = "Enter your Gemini API key in the AI Vibe tab to auto-style the card.";
+          document.querySelector('[data-tab="vibeTab"]').click();
+          return;
+        }
+        safeSetStorage("aether_gemini_api_key", apiKey);
+        autoStyleCardBtn.disabled = true;
+        autoStyleCardBtn.textContent = "Styling...";
+
+        const promptText = `Choose a matching Now Playing card accent color and font style for this track:
+Title: "${state.card.title}"
+Artist: "${state.card.artist}"
+Vibe: "${vibePromptInput.value.trim() || "electronic"}"
+Return ONLY JSON with keys:
+- "accentHex": bright hex color string
+- "fontStyle": one of "sans", "display", "mono", or "serif"`;
+
+        try {
+          const parsed = await callGeminiJson(apiKey, promptText);
+          applyCardStyle(parsed);
+          vibeStatus.className = "status-msg ok";
+          vibeStatus.textContent = `Card styled (${parsed.fontStyle || state.card.fontStyle}, ${parsed.accentHex || state.card.accentHex})`;
+        } catch (err) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = `Gemini error: ${err.message}`;
+        } finally {
+          autoStyleCardBtn.disabled = false;
+          autoStyleCardBtn.textContent = "AI Auto-Style";
+        }
+      });
+
+      generateVibeBtn.addEventListener("click", async () => {
+        const prompt = vibePromptInput.value.trim();
+        const apiKey = geminiKeyInput.value.trim();
+
+        if (!prompt) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = "Please enter a vibe or genre description first.";
+          return;
+        }
+        if (!apiKey) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = "Please enter your Gemini API key.";
+          return;
+        }
+
+        safeSetStorage("aether_gemini_api_key", apiKey);
+        generateVibeBtn.disabled = true;
+        generateVibeBtn.textContent = "Morphing...";
+        vibeStatus.className = "status-msg";
+        vibeStatus.textContent = "Generating theme, card style & choreography...";
+
+        const sysPrompt = `You are an audio-visual director. Given a vibe/genre prompt and track info ("${state.card.title}" by "${state.card.artist}"), return ONLY a valid JSON object with:
+- "primary": bright hex color
+- "secondary": complementary hex color
+- "accent": highlight hex color
+- "bg": very dark hex background (luminance < 15%)
+- "speed": number (0.5 to 2.2)
+- "particleDensity": number (0.4 to 2.0)
+- "glow": number (0.7 to 1.6)
+- "mode": "bars", "orb", or "tunnel"
+- "sensitivity": number (0.75 to 2.2) tailored to the genre energy
+- "cardStyle": { "accentHex": hex color, "fontStyle": "sans" | "display" | "mono" | "serif" }
+- "choreography": array of 3 phase objects (e.g. Intro, Build, Drop), each with keys: "name", "primary", "secondary", "accent", "bg", "speed", "particleDensity", "mode", "durationSec" (number 6 to 16)`;
+
+        try {
+          const parsed = await callGeminiJson(apiKey, `${sysPrompt}\n\nVibe/Track prompt: "${prompt}"`);
+          applyThemeConfig(parsed);
+          if (typeof parsed.sensitivity === "number") {
+            state.sensitivity = Math.max(0.5, Math.min(2.5, parsed.sensitivity));
+            sensitivityRange.value = state.sensitivity;
+          }
+          applyCardStyle(parsed.cardStyle || { accentHex: parsed.accent });
+
+          if (Array.isArray(parsed.choreography) && parsed.choreography.length > 0) {
+            state.choreography.phases = parsed.choreography;
+            state.choreography.enabled = true;
+            state.choreography.activeIdx = 0;
+            state.choreography.elapsed = 0;
+            updateChoreoBtn();
+          }
+
+          vibeStatus.className = "status-msg ok";
+          const phaseCount = state.choreography.phases.length;
+          vibeStatus.textContent = phaseCount
+            ? `Morphed to "${prompt}" + ${phaseCount}-phase choreography active`
+            : `Morphed to "${prompt}" (${parsed.mode || state.mode})`;
+        } catch (err) {
+          vibeStatus.className = "status-msg err";
+          vibeStatus.textContent = `Gemini error: ${err.message}`;
+        } finally {
+          generateVibeBtn.disabled = false;
+          generateVibeBtn.textContent = "Generate Vibe";
+        }
+      });
+
+      // =========================================================
+      // 8. MP4 / WEBM VIDEO EXPORT WITH AUDIO
+      // =========================================================
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+
+      function pickSupportedMime() {
+        const candidates = [
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4;codecs=avc1,mp4a.40.2",
+          "video/mp4",
+          "video/webm;codecs=vp9,opus",
+          "video/webm;codecs=vp8,opus",
+          "video/webm"
+        ];
+        for (const mime of candidates) {
+          if (window.MediaRecorder && MediaRecorder.isTypeSupported(mime)) {
+            return mime;
+          }
+        }
+        return "";
+      }
+
+      exportBtn.addEventListener("click", () => {
+        if (isRecording && mediaRecorder) {
+          mediaRecorder.stop();
+          return;
+        }
+
+        ensureAudioContext();
+        let recordSourceCanvas = canvas;
+        if (state.aspect !== "auto" && ASPECT_DIMS[state.aspect]) {
+          const dims = ASPECT_DIMS[state.aspect];
+          exportCanvas.width = dims.w;
+          exportCanvas.height = dims.h;
+          recordSourceCanvas = exportCanvas;
+        }
+        const canvasStream = recordSourceCanvas.captureStream(60);
+        const tracks = [...canvasStream.getVideoTracks()];
+        if (mediaStreamDest && mediaStreamDest.stream) {
+          tracks.push(...mediaStreamDest.stream.getAudioTracks());
+        }
+        const combinedStream = new MediaStream(tracks);
+        const mimeType = pickSupportedMime();
+
+        try {
+          mediaRecorder = mimeType
+            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 6000000 })
+            : new MediaRecorder(combinedStream);
+        } catch (err) {
+          audioSourceStatus.textContent = "Recording not supported in this browser";
+          return;
+        }
+
+        recordedChunks = [];
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          isRecording = false;
+          exportBtn.classList.remove("recording");
+          exportLabel.textContent = "Export MP4";
+
+          const finalMime = mediaRecorder.mimeType || mimeType || "video/webm";
+          const ext = finalMime.includes("mp4") ? "mp4" : "webm";
+          const blob = new Blob(recordedChunks, { type: finalMime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          const safeName = (state.card.title || "aether-viz").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          a.href = url;
+          a.download = `${safeName}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        };
+
+        mediaRecorder.start(250);
+        isRecording = true;
+        exportBtn.classList.add("recording");
+        exportLabel.textContent = "Stop & Save";
+      });
+
+      // =========================================================
+      // 9. PARTICLE POOL & VISUALIZATION MODES
+      // =========================================================
+      const MAX_PARTICLES = 180;
+      const particles = Array.from({ length: MAX_PARTICLES }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.002,
+        vy: -0.001 - Math.random() * 0.003,
+        size: 1.5 + Math.random() * 3.5,
+        alpha: Math.random()
+      }));
+
+      function updateAudioBands() {
+        if (!analyser || !freqData) {
+          state.bands = { bass: 0, mid: 0, high: 0 };
+        } else {
+          analyser.getByteFrequencyData(freqData);
+          const len = freqData.length;
+          let bassSum = 0, midSum = 0, highSum = 0;
+          const bassEnd = Math.floor(len * 0.12);
+          const midEnd = Math.floor(len * 0.48);
+
+          for (let i = 0; i < len; i++) {
+            const v = freqData[i] / 255;
+            if (i < bassEnd) bassSum += v;
+            else if (i < midEnd) midSum += v;
+            else highSum += v;
+          }
+
+          const s = state.sensitivity;
+          state.bands.bass = Math.min(1, (bassSum / Math.max(1, bassEnd)) * s);
+          state.bands.mid = Math.min(1, (midSum / Math.max(1, midEnd - bassEnd)) * s);
+          state.bands.high = Math.min(1, (highSum / Math.max(1, len - midEnd)) * s);
+        }
+
+        state.smoothBands.bass = lerp(state.smoothBands.bass, state.bands.bass, 0.22);
+        state.smoothBands.mid = lerp(state.smoothBands.mid, state.bands.mid, 0.18);
+        state.smoothBands.high = lerp(state.smoothBands.high, state.bands.high, 0.22);
+
+        meterBass.style.width = `${Math.round(state.smoothBands.bass * 100)}%`;
+        meterMid.style.width = `${Math.round(state.smoothBands.mid * 100)}%`;
+        meterHigh.style.width = `${Math.round(state.smoothBands.high * 100)}%`;
+      }
+
+      function drawRoundRect(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      const matrixDrops = Array.from({ length: 48 }, (_, i) => ({
+        x: i / 48,
+        y: Math.random(),
+        speed: 0.25 + Math.random() * 0.65
+      }));
+
+      const rainDrops = Array.from({ length: 70 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        len: 0.03 + Math.random() * 0.05,
+        speed: 0.7 + Math.random() * 0.9
+      }));
+
+      function hslToRgb(h, s, l) {
+        h = ((h % 360) + 360) % 360 / 360;
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        const hue2rgb = (t) => {
+          if (t < 0) t += 1;
+          if (t > 1) t -= 1;
+          if (t < 1/6) return p + (q - p) * 6 * t;
+          if (t < 1/2) return q;
+          if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+          return p;
+        };
+        return { r: hue2rgb(h + 1/3) * 255, g: hue2rgb(h) * 255, b: hue2rgb(h - 1/3) * 255 };
+      }
+
+      function drawPresetFX(w, h, dt) {
+        const { primary, secondary, accent } = state.currentTheme;
+        const { bass, mid, high } = state.smoothBands;
+        const t = state.time;
+        const fx = state.fx;
+
+        ctx.save();
+        if (fx === "psychedelic") {
+          // Kaleidoscope mandala interference spirals + hue cycling
+          const cx = w * 0.5, cy = h * 0.48;
+          const petals = 12;
+          for (let ring = 1; ring <= 5; ring++) {
+            const r = Math.min(w, h) * (0.09 * ring) * (1 + bass * 0.35);
+            ctx.beginPath();
+            for (let a = 0; a <= 72; a++) {
+              const ang = (a / 72) * Math.PI * 2;
+              const wave = Math.sin(ang * petals + t * (ring % 2 ? 2.5 : -2.5)) * (14 + mid * 28);
+              const px = cx + Math.cos(ang) * (r + wave);
+              const py = cy + Math.sin(ang) * (r + wave);
+              if (a === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.strokeStyle = `hsla(${(t * 95 + ring * 55) % 360}, 95%, 62%, ${0.28 + high * 0.35})`;
+            ctx.lineWidth = 2 + bass * 3;
+            ctx.stroke();
+          }
+        } else if (fx === "cybergrid") {
+          // Synthwave perspective grid floor + scanlines
+          const horizon = h * 0.56;
+          ctx.strokeStyle = rgbStr(primary, 0.22 + bass * 0.25);
+          ctx.lineWidth = 1;
+          for (let i = -8; i <= 8; i++) {
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5 + i * (w * 0.03), horizon);
+            ctx.lineTo(w * 0.5 + i * (w * 0.16), h);
+            ctx.stroke();
+          }
+          for (let r = 0; r < 8; r++) {
+            const p = ((r / 8) + (t * 0.45) % 1) % 1;
+            const y = horizon + Math.pow(p, 2) * (h - horizon);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+        } else if (fx === "solar") {
+          // Corona sunburst beams
+          const cx = w * 0.5, cy = h * 0.46;
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2 + t * 0.2;
+            const len = Math.max(w, h) * (0.35 + bass * 0.35);
+            const g = ctx.createLinearGradient(cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+            g.addColorStop(0, rgbStr(accent, 0.25 + bass * 0.25));
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.strokeStyle = g;
+            ctx.lineWidth = 6 + mid * 14;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+            ctx.stroke();
+          }
+        } else if (fx === "biolume") {
+          // Flowing bioluminescent sine tendrils
+          for (let s = 0; s < 4; s++) {
+            ctx.beginPath();
+            for (let x = 0; x <= w; x += 24) {
+              const y = h * (0.25 + s * 0.17) + Math.sin(x * 0.008 + t * (1 + s * 0.2) + s) * (25 + mid * 55);
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = s % 2 === 0 ? rgbStr(primary, 0.22 + bass * 0.25) : rgbStr(secondary, 0.2 + high * 0.25);
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+        } else if (fx === "matrix") {
+          // Falling digital rain columns
+          ctx.font = "13px monospace";
+          const chars = "01アイウエオカキクケコ";
+          for (let i = 0; i < matrixDrops.length; i++) {
+            const d = matrixDrops[i];
+            d.y += d.speed * dt * (1 + high * 2.2);
+            if (d.y > 1.05) d.y = -0.05;
+            const px = d.x * w;
+            const py = d.y * h;
+            ctx.fillStyle = rgbStr(primary, 0.45 + high * 0.45);
+            ctx.fillText(chars[(i + Math.floor(t * 10)) % chars.length], px, py);
+            ctx.fillStyle = rgbStr(secondary, 0.18);
+            ctx.fillText(chars[(i + 3 + Math.floor(t * 8)) % chars.length], px, py - 16);
+          }
+        } else if (fx === "nebula") {
+          // Cosmic nebula clouds & twinkling stars
+          for (let i = 0; i < 3; i++) {
+            const cx = w * (0.3 + i * 0.2) + Math.sin(t * 0.4 + i) * 40;
+            const cy = h * (0.4 + (i % 2) * 0.15) + Math.cos(t * 0.3 + i) * 30;
+            const r = Math.min(w, h) * (0.28 + bass * 0.12);
+            const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+            g.addColorStop(0, i % 2 === 0 ? rgbStr(primary, 0.16 + mid * 0.14) : rgbStr(secondary, 0.16 + high * 0.14));
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (fx === "frost") {
+          // Crisp geometric ice crystal lines
+          const cx = w * 0.5, cy = h * 0.48;
+          ctx.strokeStyle = rgbStr(secondary, 0.2 + high * 0.25);
+          ctx.lineWidth = 1;
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2 + t * 0.08;
+            const r = Math.min(w, h) * (0.36 + bass * 0.08);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+            ctx.stroke();
+          }
+        } else if (fx === "sunset") {
+          // Segmented retro synthwave sun
+          const cx = w * 0.5, cy = h * 0.42;
+          const r = Math.min(w, h) * (0.2 + bass * 0.04);
+          const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+          g.addColorStop(0, rgbStr(secondary, 0.45));
+          g.addColorStop(1, rgbStr(primary, 0.45));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = rgbStr(state.currentTheme.bg, 0.9);
+          for (let s = 0; s < 5; s++) {
+            const sy = cy + r * (0.1 + s * 0.18);
+            ctx.fillRect(cx - r, sy, r * 2, 2 + s * 1.6);
+          }
+        } else if (fx === "bokeh") {
+          // Soft warm floating bokeh circles
+          for (let i = 0; i < 14; i++) {
+            const bx = ((i * 0.19 + Math.sin(t * 0.3 + i) * 0.05) % 1) * w;
+            const by = ((i * 0.27 + Math.cos(t * 0.25 + i) * 0.06) % 1) * h;
+            const br = (18 + (i % 5) * 14) * (1 + bass * 0.45);
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI * 2);
+            ctx.fillStyle = i % 2 === 0 ? rgbStr(primary, 0.08 + mid * 0.1) : rgbStr(accent, 0.07 + high * 0.08);
+            ctx.fill();
+          }
+        } else if (fx === "shockwave") {
+          // Aggressive bass shockwave rings
+          for (let i = 0; i < 3; i++) {
+            const p = ((t * 0.9 + i / 3) % 1);
+            const r = p * Math.hypot(w, h) * 0.55;
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.48, r, 0, Math.PI * 2);
+            ctx.strokeStyle = rgbStr(primary, (1 - p) * (0.25 + bass * 0.55));
+            ctx.lineWidth = 2 + bass * 5;
+            ctx.stroke();
+          }
+        } else if (fx === "rain") {
+          // Diagonal neon Tokyo rain streaks
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i < rainDrops.length; i++) {
+            const d = rainDrops[i];
+            d.y += d.speed * dt * (1 + high * 1.2);
+            d.x -= d.speed * dt * 0.18;
+            if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
+            if (d.x < 0) d.x = 1;
+            const px = d.x * w, py = d.y * h;
+            ctx.strokeStyle = i % 2 === 0 ? rgbStr(primary, 0.32 + high * 0.3) : rgbStr(secondary, 0.25);
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - 6, py + d.len * h);
+            ctx.stroke();
+          }
+        } else if (fx === "acid") {
+          // Electric warped Lissajous wave ribbons
+          ctx.beginPath();
+          for (let a = 0; a <= 120; a++) {
+            const u = (a / 120) * Math.PI * 2;
+            const px = w * 0.5 + Math.sin(u * 3 + t * 2) * w * (0.28 + bass * 0.12);
+            const py = h * 0.48 + Math.cos(u * 4 - t * 1.7) * h * (0.22 + mid * 0.12);
+            if (a === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = rgbStr(primary, 0.28 + high * 0.4);
+          ctx.lineWidth = 2 + bass * 2;
+          ctx.stroke();
+        } else if (fx === "prism") {
+          // Rotating nested geometric prism polygons
+          const cx = w * 0.5, cy = h * 0.48;
+          for (let k = 1; k <= 3; k++) {
+            const r = Math.min(w, h) * (0.14 * k) * (1 + bass * 0.2);
+            const rot = t * (k % 2 ? 0.35 : -0.35);
+            ctx.beginPath();
+            for (let s = 0; s <= 6; s++) {
+              const ang = (s / 6) * Math.PI * 2 + rot;
+              const px = cx + Math.cos(ang) * r;
+              const py = cy + Math.sin(ang) * r;
+              if (s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = k % 2 === 0 ? rgbStr(secondary, 0.3 + mid * 0.3) : rgbStr(primary, 0.3 + bass * 0.3);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        } else if (fx === "embers") {
+          // Fiery molten ember shockwave glow
+          const cx = w * 0.5, cy = h * 0.48;
+          const r = Math.min(w, h) * (0.26 + bass * 0.22);
+          const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+          g.addColorStop(0, rgbStr(accent, 0.16 + bass * 0.2));
+          g.addColorStop(0.6, rgbStr(secondary, 0.08 + mid * 0.1));
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawBarsAndParticles(w, h) {
+        const { primary, secondary, accent, particleDensity, glow } = state.currentTheme;
+        const { bass, mid, high } = state.smoothBands;
+
+        const activeCount = Math.floor(MAX_PARTICLES * Math.min(1, particleDensity / 1.8));
+        for (let i = 0; i < activeCount; i++) {
+          const p = particles[i];
+          const boost = 1 + bass * 4.5 * state.currentTheme.speed;
+          p.x += p.vx * boost;
+          p.y += p.vy * boost;
+          if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+          if (p.x < 0) p.x = 1;
+          if (p.x > 1) p.x = 0;
+
+          const px = p.x * w;
+          const py = p.y * h;
+          const r = p.size * (1 + bass * 1.4) * (Math.min(w, h) / 900);
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1, r), 0, Math.PI * 2);
+          ctx.fillStyle = i % 3 === 0 ? rgbStr(accent, 0.45 + high * 0.45) : rgbStr(primary, 0.35 + mid * 0.4);
+          ctx.fill();
+        }
+
+        const barCount = 64;
+        const gap = Math.max(2, w * 0.004);
+        const totalW = w * 0.86;
+        const barW = Math.max(2, (totalW - gap * (barCount - 1)) / barCount);
+        const startX = (w - totalW) / 2;
+        const centerY = h * 0.46;
+        const maxBarH = h * 0.32;
+
+        ctx.save();
+        ctx.shadowBlur = 16 * glow;
+        ctx.shadowColor = rgbStr(primary, 0.8);
+
+        for (let i = 0; i < barCount; i++) {
+          const binIdx = Math.floor((i / barCount) * (freqData ? freqData.length * 0.72 : 64));
+          const raw = freqData ? (freqData[binIdx] / 255) * state.sensitivity : (0.08 + 0.05 * Math.sin(state.time * 2.2 + i * 0.3));
+          const val = Math.min(1, raw);
+          const bh = Math.max(4, val * maxBarH);
+          const x = startX + i * (barW + gap);
+
+          const grad = ctx.createLinearGradient(x, centerY - bh, x, centerY + bh);
+          grad.addColorStop(0, rgbStr(secondary, 0.95));
+          grad.addColorStop(0.5, rgbStr(primary, 0.98));
+          grad.addColorStop(1, rgbStr(secondary, 0.95));
+
+          ctx.fillStyle = grad;
+          drawRoundRect(ctx, x, centerY - bh, barW, bh * 2, barW / 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawRadialOrb(w, h) {
+        const { primary, secondary, accent, glow } = state.currentTheme;
+        const { bass, mid, high } = state.smoothBands;
+        const cx = w * 0.5;
+        const cy = h * 0.46;
+        const baseR = Math.min(w, h) * 0.16 * (1 + bass * 0.38);
+
+        for (let rIdx = 0; rIdx < 4; rIdx++) {
+          const ringR = baseR * (1.25 + rIdx * 0.38) + Math.sin(state.time * 2.5 - rIdx) * 8 * (1 + mid);
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = rIdx % 2 === 0 ? rgbStr(primary, 0.25 + bass * 0.35) : rgbStr(secondary, 0.2 + high * 0.3);
+          ctx.lineWidth = 2 + bass * 2.5;
+          ctx.stroke();
+        }
+
+        const rays = 90;
+        ctx.save();
+        ctx.shadowBlur = 18 * glow;
+        ctx.shadowColor = rgbStr(primary, 0.85);
+        for (let i = 0; i < rays; i++) {
+          const angle = (i / rays) * Math.PI * 2 + state.time * 0.25;
+          const binIdx = Math.floor(((i % (rays / 2)) / (rays / 2)) * (freqData ? freqData.length * 0.65 : 64));
+          const val = freqData ? Math.min(1, (freqData[binIdx] / 255) * state.sensitivity) : (0.1 + 0.05 * Math.sin(state.time * 3 + i));
+          const len = baseR * 0.2 + val * Math.min(w, h) * 0.22;
+
+          const x1 = cx + Math.cos(angle) * (baseR * 1.05);
+          const y1 = cy + Math.sin(angle) * (baseR * 1.05);
+          const x2 = cx + Math.cos(angle) * (baseR * 1.05 + len);
+          const y2 = cy + Math.sin(angle) * (baseR * 1.05 + len);
+
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.strokeStyle = i % 3 === 0 ? rgbStr(accent, 0.9) : rgbStr(primary, 0.9);
+          ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.004);
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseR);
+        coreGrad.addColorStop(0, "#ffffff");
+        coreGrad.addColorStop(0.35, rgbStr(primary, 0.9));
+        coreGrad.addColorStop(0.75, rgbStr(secondary, 0.55));
+        coreGrad.addColorStop(1, rgbStr(secondary, 0));
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+        ctx.fillStyle = coreGrad;
+        ctx.fill();
+      }
+
+      function draw3DTunnel(w, h) {
+        const { primary, secondary, accent, glow } = state.currentTheme;
+        const { bass, mid, high } = state.smoothBands;
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        const maxR = Math.hypot(w, h) * 0.65;
+
+        state.tunnelOffset = (state.tunnelOffset + (0.008 + bass * 0.045) * state.currentTheme.speed) % 1;
+
+        const ringCount = 16;
+        const sides = 8;
+
+        ctx.save();
+        ctx.shadowBlur = 14 * glow;
+
+        for (let s = 0; s < sides; s++) {
+          const ang = (s / sides) * Math.PI * 2 + state.time * 0.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * 12, cy + Math.sin(ang) * 12);
+          ctx.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
+          ctx.strokeStyle = rgbStr(secondary, 0.25 + mid * 0.3);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < ringCount; i++) {
+          const t = ((i / ringCount) + state.tunnelOffset) % 1;
+          const z = Math.pow(t, 2.3);
+          const r = 14 + z * maxR;
+          const rot = state.time * 0.3 + z * 0.8;
+
+          ctx.beginPath();
+          for (let s = 0; s <= sides; s++) {
+            const ang = (s / sides) * Math.PI * 2 + rot;
+            const wobble = 1 + high * 0.08 * Math.sin(s * 2 + state.time * 5);
+            const px = cx + Math.cos(ang) * r * wobble;
+            const py = cy + Math.sin(ang) * r * wobble;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+
+          ctx.shadowColor = i % 2 === 0 ? rgbStr(primary, 0.8) : rgbStr(accent, 0.8);
+          ctx.strokeStyle = i % 2 === 0
+            ? rgbStr(primary, Math.min(1, z * 1.15 + bass * 0.3))
+            : rgbStr(secondary, Math.min(1, z * 1.1 + mid * 0.3));
+          ctx.lineWidth = 1.2 + z * (3 + bass * 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================
+      // 10. GLASSMORPHIC 'NOW PLAYING' CARD ON CANVAS
+      // =========================================================
+      function getCardFontFamily(style) {
+        switch (style) {
+          case "display": return '"Arial Black", Impact, "Segoe UI", sans-serif';
+          case "mono": return '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+          case "serif": return 'Georgia, "Times New Roman", Times, serif';
+          default: return '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+        }
+      }
+
+      function drawNowPlayingCard(w, h) {
+        if (!state.card.visible || !state.isPlaying) return;
+
+        const scale = Math.max(0.68, Math.min(1.25, Math.min(w, h) / 760));
+        const cardW = Math.min(w - 32, Math.round(370 * scale));
+        const cardH = Math.round(98 * scale);
+        const margin = Math.round(26 * scale);
+
+        const uiVisible = !dockWrapper.classList.contains("hidden-ui");
+        const dockClearance = (uiVisible && ctx === mainCtx && !isRecording && !state.isPreviewing)
+          ? Math.round((dockWrapper.offsetHeight || 160) * (h / Math.max(1, canvasFrame.offsetHeight || window.innerHeight)) + 14)
+          : 0;
+
+        let x = margin;
+        let y = h - cardH - margin - dockClearance;
+        if (state.card.position === "bottom-center") {
+          x = (w - cardW) / 2;
+          y = h - cardH - margin - dockClearance;
+        } else if (state.card.position === "top-left") {
+          x = margin;
+          y = margin;
+        } else if (state.card.position === "center-badge") {
+          x = (w - cardW) / 2;
+          y = (h - cardH) / 2;
+        }
+        y = Math.max(margin, y);
+
+        const accentRgb = hexToRgb(state.card.accentHex);
+        const { bass, mid, high } = state.smoothBands;
+
+        ctx.save();
+        ctx.shadowBlur = 22 * scale;
+        ctx.shadowColor = rgbStr(accentRgb, 0.35 + bass * 0.3);
+        drawRoundRect(ctx, x, y, cardW, cardH, 16 * scale);
+        const glassGrad = ctx.createLinearGradient(x, y, x + cardW, y + cardH);
+        glassGrad.addColorStop(0, "rgba(16, 10, 12, 0.86)");
+        glassGrad.addColorStop(1, "rgba(28, 14, 17, 0.76)");
+        ctx.fillStyle = glassGrad;
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+        ctx.strokeStyle = rgbStr(accentRgb, 0.55 + bass * 0.35);
+        ctx.stroke();
+
+        const artPad = Math.round(13 * scale);
+        const artSize = cardH - artPad * 2;
+        const artX = x + artPad;
+        const artY = y + artPad;
+
+        ctx.save();
+        drawRoundRect(ctx, artX, artY, artSize, artSize, 10 * scale);
+        ctx.clip();
+
+        if (state.card.artImage) {
+          ctx.drawImage(state.card.artImage, artX, artY, artSize, artSize);
+        } else {
+          const artGrad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
+          artGrad.addColorStop(0, rgbStr(state.currentTheme.primary, 0.9));
+          artGrad.addColorStop(0.5, rgbStr(accentRgb, 0.85));
+          artGrad.addColorStop(1, rgbStr(state.currentTheme.secondary, 0.9));
+          ctx.fillStyle = artGrad;
+          ctx.fillRect(artX, artY, artSize, artSize);
+
+          const acx = artX + artSize / 2;
+          const acy = artY + artSize / 2;
+          ctx.beginPath();
+          ctx.arc(acx, acy, artSize * (0.22 + bass * 0.16), 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(255,255,255,0.85)";
+          ctx.lineWidth = 2 * scale;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(acx, acy, artSize * (0.08 + mid * 0.08), 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const textX = artX + artSize + Math.round(14 * scale);
+        const eqAreaW = Math.round(44 * scale);
+        const maxTextW = cardW - (textX - x) - eqAreaW - artPad;
+        const fontFam = getCardFontFamily(state.card.fontStyle);
+
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = rgbStr(accentRgb, 0.95);
+        ctx.font = `700 ${Math.round(9.5 * scale)}px ${fontFam}`;
+        ctx.fillText("NOW PLAYING", textX, y + cardH * 0.26, maxTextW);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 ${Math.round(16 * scale)}px ${fontFam}`;
+        ctx.fillText(state.card.title || "Untitled Track", textX, y + cardH * 0.52, maxTextW);
+
+        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+        ctx.font = `500 ${Math.round(12.5 * scale)}px ${fontFam}`;
+        ctx.fillText(state.card.artist || "Unknown Artist", textX, y + cardH * 0.76, maxTextW);
+
+        const eqX = x + cardW - artPad - eqAreaW + 6 * scale;
+        const eqBaseY = y + cardH - artPad - 6 * scale;
+        const eqMaxH = cardH * 0.48;
+        const eqLevels = [
+          0.2 + bass * 0.8,
+          0.25 + (bass * 0.5 + mid * 0.5) * 0.75,
+          0.2 + mid * 0.8,
+          0.18 + (mid * 0.4 + high * 0.6) * 0.82,
+          0.15 + high * 0.85
+        ];
+        const eqBarW = Math.max(3, 4.5 * scale);
+        const eqGap = Math.max(2, 3.5 * scale);
+
+        ctx.fillStyle = rgbStr(accentRgb, 0.95);
+        for (let i = 0; i < eqLevels.length; i++) {
+          const bh = Math.max(4 * scale, eqLevels[i] * eqMaxH);
+          const bx = eqX + i * (eqBarW + eqGap);
+          drawRoundRect(ctx, bx, eqBaseY - bh, eqBarW, bh, eqBarW / 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================
+      // 11. MAIN 60FPS RENDER LOOP
+      // =========================================================
+      let lastTime = performance.now();
+
+      function render(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const morphRate = 0.06;
+        state.currentTheme.primary = lerpRgb(state.currentTheme.primary, state.targetTheme.primary, morphRate);
+        state.currentTheme.secondary = lerpRgb(state.currentTheme.secondary, state.targetTheme.secondary, morphRate);
+        state.currentTheme.accent = lerpRgb(state.currentTheme.accent, state.targetTheme.accent, morphRate);
+        state.currentTheme.bg = lerpRgb(state.currentTheme.bg, state.targetTheme.bg, morphRate);
+        state.currentTheme.speed = lerp(state.currentTheme.speed, state.targetTheme.speed, morphRate);
+        state.currentTheme.particleDensity = lerp(state.currentTheme.particleDensity, state.targetTheme.particleDensity, morphRate);
+        state.currentTheme.glow = lerp(state.currentTheme.glow, state.targetTheme.glow, morphRate);
+
+        if (state.choreography.enabled && state.choreography.phases.length > 0 && state.isPlaying) {
+          state.choreography.elapsed += dt;
+          const phases = state.choreography.phases;
+          const curPhase = phases[state.choreography.activeIdx] || phases[0];
+          const dur = Math.max(4, Number(curPhase.durationSec) || 10);
+          if (state.choreography.elapsed >= dur) {
+            state.choreography.elapsed = 0;
+            state.choreography.activeIdx = (state.choreography.activeIdx + 1) % phases.length;
+            const nextPhase = phases[state.choreography.activeIdx];
+            applyThemeConfig(nextPhase);
+            if (nextPhase.name) {
+              vibeStatus.className = "status-msg ok";
+              vibeStatus.textContent = `Choreography Phase: ${nextPhase.name} (${nextPhase.mode || state.mode})`;
+            }
+          }
+        }
+
+        state.time += dt * state.currentTheme.speed;
+        updateAudioBands();
+
+        if (state.fx === "psychedelic") {
+          const baseHue = (state.time * 75) % 360;
+          state.currentTheme.primary = hslToRgb(baseHue, 0.95, 0.58);
+          state.currentTheme.secondary = hslToRgb(baseHue + 120, 0.95, 0.55);
+          state.currentTheme.accent = hslToRgb(baseHue + 240, 0.95, 0.65);
+        }
+
+        function drawScene(targetCtx, w, h) {
+          ctx = targetCtx;
+          if (state.fx === "psychedelic") {
+            ctx.fillStyle = "rgba(9, 2, 18, 0.22)";
+            ctx.fillRect(0, 0, w, h);
+          } else {
+            const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+            bgGrad.addColorStop(0, rgbStr({
+              r: Math.min(255, state.currentTheme.bg.r + 14 + state.smoothBands.bass * 18),
+              g: Math.min(255, state.currentTheme.bg.g + 16 + state.smoothBands.mid * 14),
+              b: Math.min(255, state.currentTheme.bg.b + 26 + state.smoothBands.high * 18)
+            }, 1));
+            bgGrad.addColorStop(1, rgbStr(state.currentTheme.bg, 1));
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          drawPresetFX(w, h, dt);
+
+          if (state.mode === "bars") drawBarsAndParticles(w, h);
+          else if (state.mode === "orb") drawRadialOrb(w, h);
+          else if (state.mode === "tunnel") draw3DTunnel(w, h);
+
+          drawNowPlayingCard(w, h);
+        }
+
+        drawScene(mainCtx, canvas.width, canvas.height);
+
+        if (isRecording && state.aspect !== "auto") {
+          drawScene(exportCtx, exportCanvas.width, exportCanvas.height);
+        }
+        ctx = mainCtx;
+
+        requestAnimationFrame(render);
+      }
+
+      resizeCanvas();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
