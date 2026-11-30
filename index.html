@@ -658,10 +658,10 @@
             <div class="field">
               <label>Card Position</label>
               <select id="cardPosSelect">
+                <option value="center-badge" selected>Center Badge (Middle)</option>
                 <option value="bottom-left">Bottom Left</option>
                 <option value="bottom-center">Bottom Center</option>
                 <option value="top-left">Top Left</option>
-                <option value="center-badge">Center Badge</option>
               </select>
             </div>
             <div class="field">
@@ -680,7 +680,7 @@
               <button id="cardToggleBtn" class="active">Card: Visible</button>
               <button id="autoStyleCardBtn" class="primary" title="Match card accent & font to track using Gemini">AI Auto-Style</button>
               <label class="file-btn">
-                <span>Upload Cover Art</span>
+                <span>Add Cover Art</span>
                 <input type="file" id="artFileInput" accept="image/*" />
               </label>
               <button id="clearArtBtn" title="Use Generative Cover">Reset Cover</button>
@@ -1025,7 +1025,7 @@
           visible: true,
           title: "Midnight Horizon",
           artist: "Aether Synth",
-          position: "bottom-left",
+          position: "center-badge",
           fontStyle: "sans",
           accentHex: "#ff4d1c",
           artImage: null
@@ -1307,16 +1307,12 @@
         cardArtistInput.value = parsed.artist;
 
         state.sourceMode = "file";
-        try {
-          await audioEl.play();
-          state.isPlaying = true;
-          playPauseBtn.textContent = "Pause";
-          audioSourceStatus.textContent = `Playing: ${parsed.title}`;
-        } catch (err) {
-          state.isPlaying = false;
-          playPauseBtn.textContent = "Play";
-          audioSourceStatus.textContent = `Loaded: ${parsed.title} (Tap Play)`;
-        }
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        scrubBar.value = 0;
+        currTimeEl.textContent = "0:00";
+        state.isPlaying = false;
+        playPauseBtn.textContent = "Play";
       });
 
       playPauseBtn.addEventListener("click", async () => {
@@ -1391,6 +1387,9 @@
       audioEl.addEventListener("ended", () => {
         state.isPlaying = false;
         playPauseBtn.textContent = "Play";
+        if (isRecording && autoExportingFile && mediaRecorder && mediaRecorder.state !== "inactive") {
+          mediaRecorder.stop();
+        }
       });
 
       scrubBar.addEventListener("input", () => {
@@ -1753,6 +1752,7 @@ Return ONLY JSON with keys:
       let mediaRecorder = null;
       let recordedChunks = [];
       let isRecording = false;
+      let autoExportingFile = false;
 
       function pickSupportedMime() {
         const candidates = [
@@ -1771,13 +1771,18 @@ Return ONLY JSON with keys:
         return "";
       }
 
-      exportBtn.addEventListener("click", () => {
+      exportBtn.addEventListener("click", async () => {
         if (isRecording && mediaRecorder) {
+          autoExportingFile = false;
           mediaRecorder.stop();
           return;
         }
 
         ensureAudioContext();
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+
         let recordSourceCanvas = canvas;
         if (state.aspect !== "auto" && ASPECT_DIMS[state.aspect]) {
           const dims = ASPECT_DIMS[state.aspect];
@@ -1798,7 +1803,6 @@ Return ONLY JSON with keys:
             ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 6000000 })
             : new MediaRecorder(combinedStream);
         } catch (err) {
-          audioSourceStatus.textContent = "Recording not supported in this browser";
           return;
         }
 
@@ -1809,6 +1813,7 @@ Return ONLY JSON with keys:
 
         mediaRecorder.onstop = () => {
           isRecording = false;
+          autoExportingFile = false;
           exportBtn.classList.remove("recording");
           exportLabel.textContent = "Export MP4";
 
@@ -1826,10 +1831,30 @@ Return ONLY JSON with keys:
           setTimeout(() => URL.revokeObjectURL(url), 4000);
         };
 
-        mediaRecorder.start(250);
         isRecording = true;
         exportBtn.classList.add("recording");
-        exportLabel.textContent = "Stop & Save";
+
+        if (state.sourceMode === "file" && audioEl.src) {
+          autoExportingFile = true;
+          exportLabel.textContent = "Exporting...";
+          audioEl.pause();
+          audioEl.currentTime = 0;
+          scrubBar.value = 0;
+          currTimeEl.textContent = "0:00";
+          mediaRecorder.start(250);
+          try {
+            await audioEl.play();
+            state.isPlaying = true;
+            playPauseBtn.textContent = "Pause";
+          } catch (_) {
+            autoExportingFile = false;
+            exportLabel.textContent = "Stop & Save";
+          }
+        } else {
+          autoExportingFile = false;
+          exportLabel.textContent = "Stop & Save";
+          mediaRecorder.start(250);
+        }
       });
 
       // =========================================================
@@ -2334,12 +2359,12 @@ Return ONLY JSON with keys:
         const { bass, mid, high } = state.smoothBands;
 
         ctx.save();
-        ctx.shadowBlur = 22 * scale;
-        ctx.shadowColor = rgbStr(accentRgb, 0.35 + bass * 0.3);
+        ctx.shadowBlur = 28 * scale;
+        ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
         drawRoundRect(ctx, x, y, cardW, cardH, 16 * scale);
         const glassGrad = ctx.createLinearGradient(x, y, x + cardW, y + cardH);
-        glassGrad.addColorStop(0, "rgba(16, 10, 12, 0.86)");
-        glassGrad.addColorStop(1, "rgba(28, 14, 17, 0.76)");
+        glassGrad.addColorStop(0, "rgba(10, 7, 9, 0.92)");
+        glassGrad.addColorStop(1, "rgba(22, 13, 16, 0.88)");
         ctx.fillStyle = glassGrad;
         ctx.fill();
 
@@ -2358,7 +2383,11 @@ Return ONLY JSON with keys:
         ctx.clip();
 
         if (state.card.artImage) {
-          ctx.drawImage(state.card.artImage, artX, artY, artSize, artSize);
+          const img = state.card.artImage;
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, artX, artY, artSize, artSize);
         } else {
           const artGrad = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
           artGrad.addColorStop(0, rgbStr(state.currentTheme.primary, 0.9));
