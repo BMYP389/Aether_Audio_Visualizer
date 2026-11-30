@@ -1293,7 +1293,9 @@
 
         if (objectUrl) URL.revokeObjectURL(objectUrl);
         objectUrl = URL.createObjectURL(file);
+        audioEl.autoplay = false;
         audioEl.src = objectUrl;
+        audioEl.load();
 
         if (!fileSourceNode) {
           fileSourceNode = audioCtx.createMediaElementSource(audioEl);
@@ -1318,7 +1320,7 @@
       playPauseBtn.addEventListener("click", async () => {
         ensureAudioContext();
         if (audioCtx.state === "suspended") {
-          await audioCtx.resume();
+          audioCtx.resume().catch(() => {});
         }
 
         if (state.sourceMode === "none") {
