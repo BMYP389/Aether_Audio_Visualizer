@@ -243,6 +243,26 @@
       pointer-events: none;
     }
 
+    .dock-handle-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: -1px;
+    }
+
+    .dock-collapse-btn {
+      padding: 3px 22px;
+      border-radius: 10px 10px 0 0;
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-bottom: none;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.2;
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
+    }
+
     .dock {
       background: var(--glass-bg);
       backdrop-filter: blur(22px);
@@ -251,6 +271,15 @@
       border-radius: 18px;
       box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
       overflow: hidden;
+    }
+
+    .dock.minimized .dock-body {
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
     }
 
     .dock-header {
@@ -337,6 +366,33 @@
       opacity: 1;
       pointer-events: auto;
       transform: translateY(0);
+    }
+
+    .preview-controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+
+    .preview-controls.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
     }
 
     .show-ui-fab.preview-exit {
@@ -600,9 +656,25 @@
   <!-- Floating Unhide Button -->
   <button class="show-ui-fab" id="showUiBtn">Show Controls</button>
 
+  <!-- Floating Preview Transport Controls -->
+  <div class="preview-controls" id="previewControls" style="flex-wrap:wrap; justify-content:center; max-width:calc(100vw - 24px); border-radius:20px;">
+    <button id="previewPlayBtn" class="primary">Play</button>
+    <button id="previewStopBtn">Stop</button>
+    <div style="display:flex; align-items:center; gap:6px; padding:0 4px;">
+      <span style="font-size:11px; color:var(--muted);">Sens</span>
+      <input type="range" id="previewSensRange" min="0.5" max="2.5" step="0.05" value="1.25" style="width:92px; margin:0;" />
+      <span id="previewSensVal" style="font-size:11px; color:var(--text); min-width:34px;">1.25x</span>
+    </div>
+    <button id="previewZoomBtn" title="Pinch/scroll to zoom, drag background to move visual; tap to reset center & 1.0x">Center 1.0x</button>
+    <button id="previewExitBtn">Exit Preview</button>
+  </div>
+
   <!-- Bottom Glassmorphic Dock -->
   <section class="dock-wrapper" id="dockWrapper">
-    <div class="dock">
+    <div class="dock-handle-wrap">
+      <button id="dockCollapseBtn" class="dock-collapse-btn" title="Minimize / Expand Menu" aria-label="Minimize or Expand Menu">&#9662;</button>
+    </div>
+    <div class="dock" id="mainDock">
       <div class="dock-header">
         <div class="tabs" role="tablist">
           <button class="tab-btn active" data-tab="audioTab">Audio &amp; Visuals</button>
@@ -999,6 +1071,8 @@
         sourceMode: "none",
         isPlaying: false,
         isPreviewing: false,
+        visualZoom: 1.0,
+        visualOffset: { x: 0, y: 0 },
         bands: { bass: 0, mid: 0, high: 0 },
         smoothBands: { bass: 0, mid: 0, high: 0 },
         time: 0,
@@ -1028,7 +1102,9 @@
           position: "center-badge",
           fontStyle: "sans",
           accentHex: "#ff4d1c",
-          artImage: null
+          artImage: null,
+          customPos: null,
+          lastRect: { x: 0, y: 0, w: 0, h: 0 }
         },
         choreography: {
           enabled: false,
@@ -1050,6 +1126,13 @@
       const dockWrapper = document.getElementById("dockWrapper");
       const hideUiBtn = document.getElementById("hideUiBtn");
       const showUiBtn = document.getElementById("showUiBtn");
+      const previewControls = document.getElementById("previewControls");
+      const previewPlayBtn = document.getElementById("previewPlayBtn");
+      const previewStopBtn = document.getElementById("previewStopBtn");
+      const previewSensRange = document.getElementById("previewSensRange");
+      const previewSensVal = document.getElementById("previewSensVal");
+      const previewZoomBtn = document.getElementById("previewZoomBtn");
+      const previewExitBtn = document.getElementById("previewExitBtn");
 
       const aspectSelect = document.getElementById("aspectSelect");
       const previewExportBtn = document.getElementById("previewExportBtn");
@@ -1250,7 +1333,7 @@
         state.sourceMode = "synth";
         state.isPlaying = true;
         synthBtn.classList.add("active");
-        playPauseBtn.textContent = "Pause";
+        playPauseBtn.textContent = "Pause"; previewPlayBtn.textContent = "Pause";
         audioSourceStatus.textContent = "Source: Demo Synth (124 BPM)";
         totalTimeEl.textContent = "LIVE";
         currTimeEl.textContent = "SYNTH";
@@ -1314,7 +1397,7 @@
         scrubBar.value = 0;
         currTimeEl.textContent = "0:00";
         state.isPlaying = false;
-        playPauseBtn.textContent = "Play";
+        playPauseBtn.textContent = "Play"; previewPlayBtn.textContent = "Play";
       });
 
       playPauseBtn.addEventListener("click", async () => {
@@ -1332,7 +1415,7 @@
           if (state.isPlaying) {
             stopSynth();
             state.isPlaying = false;
-            playPauseBtn.textContent = "Play";
+            playPauseBtn.textContent = "Play"; previewPlayBtn.textContent = "Play";
             audioSourceStatus.textContent = "Demo Synth Paused";
           } else {
             startSynth();
@@ -1345,11 +1428,11 @@
           if (audioEl.paused) {
             await audioEl.play();
             state.isPlaying = true;
-            playPauseBtn.textContent = "Pause";
+            playPauseBtn.textContent = "Pause"; previewPlayBtn.textContent = "Pause";
           } else {
             audioEl.pause();
             state.isPlaying = false;
-            playPauseBtn.textContent = "Play";
+            playPauseBtn.textContent = "Play"; previewPlayBtn.textContent = "Play";
           }
         }
       });
@@ -1359,7 +1442,7 @@
         if (state.sourceMode === "synth" && state.isPlaying) {
           stopSynth();
           state.isPlaying = false;
-          playPauseBtn.textContent = "Play";
+          playPauseBtn.textContent = "Play"; previewPlayBtn.textContent = "Play";
           audioSourceStatus.textContent = "Demo Synth Paused";
         } else {
           startSynth();
@@ -1388,7 +1471,7 @@
 
       audioEl.addEventListener("ended", () => {
         state.isPlaying = false;
-        playPauseBtn.textContent = "Play";
+        playPauseBtn.textContent = "Play"; previewPlayBtn.textContent = "Play";
         if (isRecording && autoExportingFile && mediaRecorder && mediaRecorder.state !== "inactive") {
           mediaRecorder.stop();
         }
@@ -1409,10 +1492,15 @@
       });
 
       const sensitivityVal = document.getElementById("sensitivityVal");
-      sensitivityRange.addEventListener("input", () => {
-        state.sensitivity = parseFloat(sensitivityRange.value);
+      function syncSensitivity(val) {
+        state.sensitivity = Math.max(0.5, Math.min(2.5, parseFloat(val) || 1.25));
+        sensitivityRange.value = state.sensitivity;
+        previewSensRange.value = state.sensitivity;
         if (sensitivityVal) sensitivityVal.textContent = state.sensitivity.toFixed(2);
-      });
+        if (previewSensVal) previewSensVal.textContent = `${state.sensitivity.toFixed(2)}x`;
+      }
+      sensitivityRange.addEventListener("input", () => syncSensitivity(sensitivityRange.value));
+      previewSensRange.addEventListener("input", () => syncSensitivity(previewSensRange.value));
 
       // =========================================================
       // 5. ASPECT RATIO & CANVAS SIZING
@@ -1437,16 +1525,20 @@
           canvas.width = dims.w;
           canvas.height = dims.h;
           const scale = Math.min(padW / dims.w, padH / dims.h);
+          canvasFrame.style.aspectRatio = `${dims.w} / ${dims.h}`;
           canvasFrame.style.width = `${Math.floor(dims.w * scale)}px`;
           canvasFrame.style.height = `${Math.floor(dims.h * scale)}px`;
+          canvasFrame.style.boxShadow = "0 24px 80px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(255, 77, 28, 0.45)";
         } else {
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           const w = Math.floor(padW);
           const h = Math.floor(padH);
           canvas.width = Math.floor(w * dpr);
           canvas.height = Math.floor(h * dpr);
+          canvasFrame.style.aspectRatio = "auto";
           canvasFrame.style.width = `${w}px`;
           canvasFrame.style.height = `${h}px`;
+          canvasFrame.style.boxShadow = "0 24px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08)";
         }
       }
 
@@ -1460,12 +1552,27 @@
       // =========================================================
       // 6. UI TABS, HIDE/SHOW, TRACK CARD & PRESETS
       // =========================================================
-      document.querySelectorAll(".tab-btn").forEach(btn => {
+      const mainDock = document.getElementById("mainDock");
+      const dockCollapseBtn = document.getElementById("dockCollapseBtn");
+
+      function setDockMinimized(min) {
+        mainDock.classList.toggle("minimized", min);
+        dockCollapseBtn.innerHTML = min ? "&#9652;" : "&#9662;";
+      }
+
+      dockCollapseBtn.addEventListener("click", () => {
+        setDockMinimized(!mainDock.classList.contains("minimized"));
+      });
+
+      document.querySelectorAll(".tab-btn[data-tab]").forEach(btn => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".tab-btn[data-tab]").forEach(b => b.classList.remove("active"));
           document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
           btn.classList.add("active");
           document.getElementById(btn.dataset.tab).classList.add("active");
+          if (mainDock.classList.contains("minimized")) {
+            setDockMinimized(false);
+          }
         });
       });
 
@@ -1487,12 +1594,189 @@
 
       function setPreviewMode(active) {
         state.isPreviewing = active;
+        canvas.style.touchAction = active ? "none" : "auto";
+        canvas.style.cursor = active ? "grab" : "default";
         previewExportBtn.classList.toggle("active", active);
         showUiBtn.classList.toggle("preview-exit", active);
+        previewControls.classList.toggle("visible", active);
         setUiHidden(active);
         showUiBtn.textContent = active ? "Exit Preview" : "Show Controls";
         resizeCanvas();
       }
+
+      // Drag-to-reposition Track Card OR Visual Effect in Preview Mode (mouse & touch)
+      let isDraggingCard = false;
+      let isDraggingVisual = false;
+      let dragOffset = { x: 0, y: 0 };
+      let visualDragStart = { x: 0, y: 0, ox: 0, oy: 0 };
+
+      function getCanvasPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: ((clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
+          y: ((clientY - rect.top) / Math.max(1, rect.height)) * canvas.height
+        };
+      }
+
+      function onCardPointerDown(e) {
+        if (!state.isPreviewing) return;
+        const pt = getCanvasPoint(e);
+        const r = state.card.lastRect;
+        if (state.card.visible && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+          isDraggingCard = true;
+          dragOffset.x = pt.x - r.x;
+          dragOffset.y = pt.y - r.y;
+          canvas.style.cursor = "grabbing";
+          if (e.cancelable) e.preventDefault();
+        } else {
+          isDraggingVisual = true;
+          visualDragStart = {
+            x: pt.x,
+            y: pt.y,
+            ox: state.visualOffset.x,
+            oy: state.visualOffset.y
+          };
+          canvas.style.cursor = "grabbing";
+          if (e.cancelable) e.preventDefault();
+        }
+      }
+
+      function onCardPointerMove(e) {
+        if (!state.isPreviewing) return;
+        if (isDraggingCard) {
+          const pt = getCanvasPoint(e);
+          const r = state.card.lastRect;
+          const maxX = Math.max(1, canvas.width - r.w);
+          const maxY = Math.max(1, canvas.height - r.h);
+          let nx = Math.max(0, Math.min(maxX, pt.x - dragOffset.x));
+          let ny = Math.max(0, Math.min(maxY, pt.y - dragOffset.y));
+
+          const snapThreshX = Math.max(14, canvas.width * 0.03);
+          const snapThreshY = Math.max(14, canvas.height * 0.025);
+          const centerX = maxX / 2;
+          let rx = nx / maxX;
+          if (Math.abs(nx - centerX) < snapThreshX) {
+            nx = centerX;
+            rx = 0.5;
+          }
+
+          const centerY = maxY / 2;
+          const safeMargin = Math.round(canvas.height * 0.035);
+          let ry = ny / maxY;
+          if (Math.abs(ny - centerY) < snapThreshY) {
+            ny = centerY;
+            ry = 0.5;
+          } else if (Math.abs(ny - safeMargin) < snapThreshY) {
+            ny = safeMargin;
+            ry = ny / maxY;
+          } else if (Math.abs(ny - (maxY - safeMargin)) < snapThreshY) {
+            ny = maxY - safeMargin;
+            ry = ny / maxY;
+          }
+
+          state.card.customPos = { rx, ry };
+          if (e.cancelable) e.preventDefault();
+        } else if (isDraggingVisual) {
+          const pt = getCanvasPoint(e);
+          let ox = visualDragStart.ox + (pt.x - visualDragStart.x) / Math.max(1, canvas.width);
+          let oy = visualDragStart.oy + (pt.y - visualDragStart.y) / Math.max(1, canvas.height);
+          ox = Math.max(-0.45, Math.min(0.45, ox));
+          oy = Math.max(-0.45, Math.min(0.45, oy));
+          // Magnetic snap visual effect to exact center (0, 0)
+          if (Math.abs(ox) < 0.025) ox = 0;
+          if (Math.abs(oy) < 0.025) oy = 0;
+          state.visualOffset = { x: ox, y: oy };
+          if (e.cancelable) e.preventDefault();
+        }
+      }
+
+      function onCardPointerUp() {
+        if (isDraggingCard || isDraggingVisual) {
+          isDraggingCard = false;
+          isDraggingVisual = false;
+          canvas.style.cursor = state.isPreviewing ? "grab" : "default";
+        }
+      }
+
+      function updateZoomLabel() {
+        previewZoomBtn.textContent = `Center ${state.visualZoom.toFixed(2).replace(/\.00$/, ".0")}x`;
+      }
+
+      previewZoomBtn.addEventListener("click", () => {
+        state.visualZoom = 1.0;
+        state.visualOffset = { x: 0, y: 0 };
+        updateZoomLabel();
+      });
+
+      // Pinch-to-zoom & Mouse-wheel zoom in Preview Mode
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1.0;
+
+      function getTouchDist(touches) {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+      }
+
+      canvas.addEventListener("mousedown", onCardPointerDown);
+      window.addEventListener("mousemove", onCardPointerMove);
+      window.addEventListener("mouseup", onCardPointerUp);
+
+      canvas.addEventListener("touchstart", (e) => {
+        if (!state.isPreviewing) return;
+        if (e.touches.length === 2) {
+          isDraggingCard = false;
+          isDraggingVisual = false;
+          pinchStartDist = getTouchDist(e.touches);
+          pinchStartZoom = state.visualZoom;
+          if (e.cancelable) e.preventDefault();
+        } else if (e.touches.length === 1) {
+          onCardPointerDown(e);
+        }
+      }, { passive: false });
+
+      window.addEventListener("touchmove", (e) => {
+        if (!state.isPreviewing) return;
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          const dist = getTouchDist(e.touches);
+          state.visualZoom = Math.max(0.45, Math.min(2.5, pinchStartZoom * (dist / pinchStartDist)));
+          updateZoomLabel();
+          if (e.cancelable) e.preventDefault();
+        } else if (e.touches.length === 1) {
+          onCardPointerMove(e);
+        }
+      }, { passive: false });
+
+      window.addEventListener("touchend", (e) => {
+        if (!e.touches || e.touches.length < 2) pinchStartDist = 0;
+        onCardPointerUp();
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        if (!state.isPreviewing) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.06 : 0.94;
+        state.visualZoom = Math.max(0.45, Math.min(2.5, state.visualZoom * factor));
+        updateZoomLabel();
+      }, { passive: false });
+
+      previewPlayBtn.addEventListener("click", () => playPauseBtn.click());
+      previewExitBtn.addEventListener("click", () => setPreviewMode(false));
+      previewStopBtn.addEventListener("click", () => {
+        if (state.sourceMode === "synth") {
+          stopSynth();
+        } else if (state.sourceMode === "file") {
+          audioEl.pause();
+          audioEl.currentTime = 0;
+          scrubBar.value = 0;
+          currTimeEl.textContent = "0:00";
+        }
+        state.isPlaying = false;
+        playPauseBtn.textContent = "Play";
+        previewPlayBtn.textContent = "Play";
+      });
 
       previewExportBtn.addEventListener("click", () => setPreviewMode(!state.isPreviewing));
       hideUiBtn.addEventListener("click", () => {
@@ -1519,6 +1803,7 @@
       });
       cardPosSelect.addEventListener("change", () => {
         state.card.position = cardPosSelect.value;
+        state.card.customPos = null;
       });
       cardFontSelect.addEventListener("change", () => {
         state.card.fontStyle = cardFontSelect.value;
@@ -1721,8 +2006,7 @@ Return ONLY JSON with keys:
           const parsed = await callGeminiJson(apiKey, `${sysPrompt}\n\nVibe/Track prompt: "${prompt}"`);
           applyThemeConfig(parsed);
           if (typeof parsed.sensitivity === "number") {
-            state.sensitivity = Math.max(0.5, Math.min(2.5, parsed.sensitivity));
-            sensitivityRange.value = state.sensitivity;
+            syncSensitivity(parsed.sensitivity);
           }
           applyCardStyle(parsed.cardStyle || { accentHex: parsed.accent });
 
@@ -1790,47 +2074,60 @@ Return ONLY JSON with keys:
           const dims = ASPECT_DIMS[state.aspect];
           exportCanvas.width = dims.w;
           exportCanvas.height = dims.h;
+          exportCtx.fillStyle = rgbStr(state.currentTheme.bg, 1);
+          exportCtx.fillRect(0, 0, dims.w, dims.h);
           recordSourceCanvas = exportCanvas;
         }
         const canvasStream = recordSourceCanvas.captureStream(60);
-        const tracks = [...canvasStream.getVideoTracks()];
+        const videoTracks = canvasStream.getVideoTracks();
+        const tracks = [...videoTracks];
         if (mediaStreamDest && mediaStreamDest.stream) {
           tracks.push(...mediaStreamDest.stream.getAudioTracks());
         }
         const combinedStream = new MediaStream(tracks);
         const mimeType = pickSupportedMime();
 
+        let recorder;
         try {
-          mediaRecorder = mimeType
+          recorder = mimeType
             ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 6000000 })
             : new MediaRecorder(combinedStream);
         } catch (err) {
+          videoTracks.forEach(t => t.stop());
           return;
         }
+        mediaRecorder = recorder;
 
         recordedChunks = [];
-        mediaRecorder.ondataavailable = (e) => {
+        recorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) recordedChunks.push(e.data);
         };
 
-        mediaRecorder.onstop = () => {
+        recorder.onstop = () => {
           isRecording = false;
           autoExportingFile = false;
           exportBtn.classList.remove("recording");
           exportLabel.textContent = "Export MP4";
 
-          const finalMime = mediaRecorder.mimeType || mimeType || "video/webm";
-          const ext = finalMime.includes("mp4") ? "mp4" : "webm";
-          const blob = new Blob(recordedChunks, { type: finalMime });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          const safeName = (state.card.title || "aether-viz").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-          a.href = url;
-          a.download = `${safeName}.${ext}`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          videoTracks.forEach(t => { try { t.stop(); } catch (_) {} });
+          const finalMime = recorder.mimeType || mimeType || "video/webm";
+          const chunksToSave = recordedChunks;
+          recordedChunks = [];
+          mediaRecorder = null;
+
+          if (chunksToSave.length > 0) {
+            const ext = finalMime.includes("mp4") ? "mp4" : "webm";
+            const blob = new Blob(chunksToSave, { type: finalMime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const safeName = (state.card.title || "aether-viz").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            a.href = url;
+            a.download = `${safeName}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+          }
         };
 
         isRecording = true;
@@ -1847,7 +2144,7 @@ Return ONLY JSON with keys:
           try {
             await audioEl.play();
             state.isPlaying = true;
-            playPauseBtn.textContent = "Pause";
+            playPauseBtn.textContent = "Pause"; previewPlayBtn.textContent = "Pause";
           } catch (_) {
             autoExportingFile = false;
             exportLabel.textContent = "Stop & Save";
@@ -1955,7 +2252,7 @@ Return ONLY JSON with keys:
           const cx = w * 0.5, cy = h * 0.48;
           const petals = 12;
           for (let ring = 1; ring <= 5; ring++) {
-            const r = Math.min(w, h) * (0.09 * ring) * (1 + bass * 0.35);
+            const r = Math.max(w, h) * (0.11 * ring) * (1 + bass * 0.35);
             ctx.beginPath();
             for (let a = 0; a <= 72; a++) {
               const ang = (a / 72) * Math.PI * 2;
@@ -1994,7 +2291,7 @@ Return ONLY JSON with keys:
           const cx = w * 0.5, cy = h * 0.46;
           for (let i = 0; i < 16; i++) {
             const ang = (i / 16) * Math.PI * 2 + t * 0.2;
-            const len = Math.max(w, h) * (0.35 + bass * 0.35);
+            const len = Math.hypot(w, h) * (0.52 + bass * 0.35);
             const g = ctx.createLinearGradient(cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
             g.addColorStop(0, rgbStr(accent, 0.25 + bass * 0.25));
             g.addColorStop(1, "rgba(0,0,0,0)");
@@ -2010,7 +2307,7 @@ Return ONLY JSON with keys:
           for (let s = 0; s < 4; s++) {
             ctx.beginPath();
             for (let x = 0; x <= w; x += 24) {
-              const y = h * (0.25 + s * 0.17) + Math.sin(x * 0.008 + t * (1 + s * 0.2) + s) * (25 + mid * 55);
+              const y = h * (0.14 + s * 0.23) + Math.sin(x * 0.008 + t * (1 + s * 0.2) + s) * (35 + mid * 75);
               if (x === 0) ctx.moveTo(x, y);
               else ctx.lineTo(x, y);
             }
@@ -2054,7 +2351,7 @@ Return ONLY JSON with keys:
           ctx.lineWidth = 1;
           for (let i = 0; i < 6; i++) {
             const ang = (i / 6) * Math.PI * 2 + t * 0.08;
-            const r = Math.min(w, h) * (0.36 + bass * 0.08);
+            const r = Math.hypot(w, h) * (0.48 + bass * 0.1);
             ctx.beginPath();
             ctx.moveTo(cx, cy);
             ctx.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
@@ -2119,8 +2416,8 @@ Return ONLY JSON with keys:
           ctx.beginPath();
           for (let a = 0; a <= 120; a++) {
             const u = (a / 120) * Math.PI * 2;
-            const px = w * 0.5 + Math.sin(u * 3 + t * 2) * w * (0.28 + bass * 0.12);
-            const py = h * 0.48 + Math.cos(u * 4 - t * 1.7) * h * (0.22 + mid * 0.12);
+            const px = w * 0.5 + Math.sin(u * 3 + t * 2) * w * (0.44 + bass * 0.12);
+            const py = h * 0.5 + Math.cos(u * 4 - t * 1.7) * h * (0.40 + mid * 0.12);
             if (a === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
@@ -2131,7 +2428,7 @@ Return ONLY JSON with keys:
           // Rotating nested geometric prism polygons
           const cx = w * 0.5, cy = h * 0.48;
           for (let k = 1; k <= 3; k++) {
-            const r = Math.min(w, h) * (0.14 * k) * (1 + bass * 0.2);
+            const r = Math.max(w, h) * (0.17 * k) * (1 + bass * 0.2);
             const rot = t * (k % 2 ? 0.35 : -0.35);
             ctx.beginPath();
             for (let s = 0; s <= 6; s++) {
@@ -2148,7 +2445,7 @@ Return ONLY JSON with keys:
         } else if (fx === "embers") {
           // Fiery molten ember shockwave glow
           const cx = w * 0.5, cy = h * 0.48;
-          const r = Math.min(w, h) * (0.26 + bass * 0.22);
+          const r = Math.max(w, h) * (0.42 + bass * 0.24);
           const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
           g.addColorStop(0, rgbStr(accent, 0.16 + bass * 0.2));
           g.addColorStop(0.6, rgbStr(secondary, 0.08 + mid * 0.1));
@@ -2186,11 +2483,11 @@ Return ONLY JSON with keys:
 
         const barCount = 64;
         const gap = Math.max(2, w * 0.004);
-        const totalW = w * 0.86;
+        const totalW = w * 0.96;
         const barW = Math.max(2, (totalW - gap * (barCount - 1)) / barCount);
         const startX = (w - totalW) / 2;
-        const centerY = h * 0.46;
-        const maxBarH = h * 0.32;
+        const centerY = h * 0.5;
+        const maxBarH = h * 0.44;
 
         ctx.save();
         ctx.shadowBlur = 16 * glow;
@@ -2220,7 +2517,7 @@ Return ONLY JSON with keys:
         const { bass, mid, high } = state.smoothBands;
         const cx = w * 0.5;
         const cy = h * 0.46;
-        const baseR = Math.min(w, h) * 0.16 * (1 + bass * 0.38);
+        const baseR = Math.min(w, h) * 0.21 * (1 + bass * 0.38);
 
         for (let rIdx = 0; rIdx < 4; rIdx++) {
           const ringR = baseR * (1.25 + rIdx * 0.38) + Math.sin(state.time * 2.5 - rIdx) * 8 * (1 + mid);
@@ -2239,7 +2536,7 @@ Return ONLY JSON with keys:
           const angle = (i / rays) * Math.PI * 2 + state.time * 0.25;
           const binIdx = Math.floor(((i % (rays / 2)) / (rays / 2)) * (freqData ? freqData.length * 0.65 : 64));
           const val = freqData ? Math.min(1, (freqData[binIdx] / 255) * state.sensitivity) : (0.1 + 0.05 * Math.sin(state.time * 3 + i));
-          const len = baseR * 0.2 + val * Math.min(w, h) * 0.22;
+          const len = baseR * 0.25 + val * Math.max(w, h) * 0.34;
 
           const x1 = cx + Math.cos(angle) * (baseR * 1.05);
           const y1 = cy + Math.sin(angle) * (baseR * 1.05);
@@ -2272,7 +2569,7 @@ Return ONLY JSON with keys:
         const { bass, mid, high } = state.smoothBands;
         const cx = w * 0.5;
         const cy = h * 0.48;
-        const maxR = Math.hypot(w, h) * 0.65;
+        const maxR = Math.hypot(w, h) * 0.85;
 
         state.tunnelOffset = (state.tunnelOffset + (0.008 + bass * 0.045) * state.currentTheme.speed) % 1;
 
@@ -2331,12 +2628,12 @@ Return ONLY JSON with keys:
       }
 
       function drawNowPlayingCard(w, h) {
-        if (!state.card.visible || !state.isPlaying) return;
+        if (!state.card.visible || (!state.isPlaying && !state.isPreviewing)) return;
 
-        const scale = Math.max(0.68, Math.min(1.25, Math.min(w, h) / 760));
-        const cardW = Math.min(w - 32, Math.round(370 * scale));
-        const cardH = Math.round(98 * scale);
-        const margin = Math.round(26 * scale);
+        const scale = Math.max(0.92, Math.min(2.0, Math.min(w, h) / 500));
+        const margin = Math.round(14 * scale);
+        const cardW = Math.max(280, w - margin * 2);
+        const cardH = Math.round(192 * scale);
 
         const uiVisible = !dockWrapper.classList.contains("hidden-ui");
         const dockClearance = (uiVisible && ctx === mainCtx && !isRecording && !state.isPreviewing)
@@ -2345,7 +2642,10 @@ Return ONLY JSON with keys:
 
         let x = margin;
         let y = h - cardH - margin - dockClearance;
-        if (state.card.position === "bottom-center") {
+        if (state.card.customPos) {
+          x = state.card.customPos.rx * Math.max(0, w - cardW);
+          y = state.card.customPos.ry * Math.max(0, h - cardH - dockClearance);
+        } else if (state.card.position === "bottom-center") {
           x = (w - cardW) / 2;
           y = h - cardH - margin - dockClearance;
         } else if (state.card.position === "top-left") {
@@ -2355,7 +2655,37 @@ Return ONLY JSON with keys:
           x = (w - cardW) / 2;
           y = (h - cardH) / 2;
         }
-        y = Math.max(margin, y);
+        y = Math.max(0, Math.min(h - cardH, y));
+        if (ctx === mainCtx) {
+          state.card.lastRect = { x, y, w: cardW, h: cardH };
+          if (isDraggingCard && state.isPreviewing) {
+            ctx.save();
+            const isCenteredX = Math.abs((x + cardW / 2) - w / 2) < 4;
+            const isCenteredY = Math.abs((y + cardH / 2) - h / 2) < 4;
+            ctx.setLineDash([8, 6]);
+
+            // Vertical center guide line
+            ctx.beginPath();
+            ctx.moveTo(w / 2, 0);
+            ctx.lineTo(w / 2, h);
+            ctx.strokeStyle = isCenteredX ? state.card.accentHex : "rgba(255, 255, 255, 0.35)";
+            ctx.lineWidth = isCenteredX ? 2.5 : 1.2;
+            ctx.stroke();
+
+            // Horizontal center & top/bottom safe-zone guides
+            const safeM = Math.round(h * 0.035);
+            [h / 2, safeM, h - safeM].forEach((gy, idx) => {
+              const activeH = idx === 0 ? isCenteredY : (Math.abs(y - safeM) < 4 || Math.abs((y + cardH) - (h - safeM)) < 4);
+              ctx.beginPath();
+              ctx.moveTo(0, gy);
+              ctx.lineTo(w, gy);
+              ctx.strokeStyle = activeH ? state.card.accentHex : "rgba(255, 255, 255, 0.22)";
+              ctx.lineWidth = activeH ? 2 : 1;
+              ctx.stroke();
+            });
+            ctx.restore();
+          }
+        }
 
         const accentRgb = hexToRgb(state.card.accentHex);
         const { bass, mid, high } = state.smoothBands;
@@ -2413,23 +2743,23 @@ Return ONLY JSON with keys:
         }
         ctx.restore();
 
-        const textX = artX + artSize + Math.round(14 * scale);
+        const textX = artX + artSize + Math.round(16 * scale);
         const eqAreaW = Math.round(44 * scale);
         const maxTextW = cardW - (textX - x) - eqAreaW - artPad;
         const fontFam = getCardFontFamily(state.card.fontStyle);
 
         ctx.textBaseline = "middle";
-        ctx.fillStyle = rgbStr(accentRgb, 0.95);
-        ctx.font = `700 ${Math.round(9.5 * scale)}px ${fontFam}`;
-        ctx.fillText("NOW PLAYING", textX, y + cardH * 0.26, maxTextW);
+        ctx.fillStyle = rgbStr(accentRgb, 0.98);
+        ctx.font = `700 ${Math.round(11 * scale)}px ${fontFam}`;
+        ctx.fillText("NOW PLAYING", textX, y + cardH * 0.25, maxTextW);
 
         ctx.fillStyle = "#ffffff";
-        ctx.font = `700 ${Math.round(16 * scale)}px ${fontFam}`;
+        ctx.font = `700 ${Math.round(19 * scale)}px ${fontFam}`;
         ctx.fillText(state.card.title || "Untitled Track", textX, y + cardH * 0.52, maxTextW);
 
-        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
-        ctx.font = `500 ${Math.round(12.5 * scale)}px ${fontFam}`;
-        ctx.fillText(state.card.artist || "Unknown Artist", textX, y + cardH * 0.76, maxTextW);
+        ctx.fillStyle = "rgba(235, 240, 248, 0.88)";
+        ctx.font = `600 ${Math.round(14.5 * scale)}px ${fontFam}`;
+        ctx.fillText(state.card.artist || "Unknown Artist", textX, y + cardH * 0.77, maxTextW);
 
         const eqX = x + cardW - artPad - eqAreaW + 6 * scale;
         const eqBaseY = y + cardH - artPad - 6 * scale;
@@ -2517,11 +2847,39 @@ Return ONLY JSON with keys:
             ctx.fillRect(0, 0, w, h);
           }
 
+          ctx.save();
+          if (state.visualZoom !== 1 || state.visualOffset.x !== 0 || state.visualOffset.y !== 0) {
+            ctx.translate(w * (0.5 + state.visualOffset.x), h * (0.5 + state.visualOffset.y));
+            ctx.scale(state.visualZoom, state.visualZoom);
+            ctx.translate(-w * 0.5, -h * 0.5);
+          }
+
           drawPresetFX(w, h, dt);
 
           if (state.mode === "bars") drawBarsAndParticles(w, h);
           else if (state.mode === "orb") drawRadialOrb(w, h);
           else if (state.mode === "tunnel") draw3DTunnel(w, h);
+          ctx.restore();
+
+          if (ctx === mainCtx && isDraggingVisual && state.isPreviewing) {
+            ctx.save();
+            ctx.setLineDash([8, 6]);
+            const cxOn = state.visualOffset.x === 0;
+            const cyOn = state.visualOffset.y === 0;
+            ctx.beginPath();
+            ctx.moveTo(w / 2, 0);
+            ctx.lineTo(w / 2, h);
+            ctx.strokeStyle = cxOn ? state.card.accentHex : "rgba(255, 255, 255, 0.32)";
+            ctx.lineWidth = cxOn ? 2.5 : 1.2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, h / 2);
+            ctx.lineTo(w, h / 2);
+            ctx.strokeStyle = cyOn ? state.card.accentHex : "rgba(255, 255, 255, 0.32)";
+            ctx.lineWidth = cyOn ? 2.5 : 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
 
           drawNowPlayingCard(w, h);
         }
